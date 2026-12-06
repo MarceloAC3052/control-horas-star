@@ -1,0 +1,8 @@
+{
+  "name": "Control de Vigilancia STAR",
+  "short_name": "Horas STAR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1320",
+  "theme_color": "#0B1320"
+}
