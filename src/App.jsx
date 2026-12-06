@@ -1,8 +1,7 @@
-import PlanillaImprimible from './components/PlanillaImprimible';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, Calendar, MapPin, DollarSign, Plus, Sun, Moon,
-  Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight, Upload
+  Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight, Upload, Map
 } from 'lucide-react';
 import {
   obtenerPeriodoContable,
@@ -10,6 +9,8 @@ import {
   desglosarTurno,
   calcularResumenPeriodo
 } from './utils/calculosHoras';
+import PlanillaImprimible from './components/PlanillaImprimible';
+import SelectorMapa from './components/SelectorMapa';
 
 const TARIFA_INICIAL = {
   valorHoraBasica: 2200,
@@ -27,6 +28,7 @@ const OBJETIVOS_INICIALES = [
 export default function App() {
   const [pestana, setPestana] = useState('inicio');
   const [modalCarga, setModalCarga] = useState(false);
+  const [mapaAbiertoPara, setMapaAbiertoPara] = useState(null); // 'turno' | 'objetivo' | null
 
   const [turnos, setTurnos] = useState(() => {
     const guardados = localStorage.getItem('star_turnos');
@@ -47,11 +49,9 @@ export default function App() {
   useEffect(() => localStorage.setItem('star_objetivos', JSON.stringify(objetivos)), [objetivos]);
   useEffect(() => localStorage.setItem('star_tarifa', JSON.stringify(tarifa)), [tarifa]);
 
-  // Período seleccionable (arranca en el período de hoy)
   const hoyStr = new Date().toISOString().split('T')[0];
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(() => obtenerPeriodoContable(hoyStr));
 
-  // Turnos ordenados por fecha descendente dentro del período elegido
   const turnosPeriodo = useMemo(
     () =>
       turnos
@@ -60,7 +60,6 @@ export default function App() {
     [turnos, periodoSeleccionado]
   );
 
-  // Resumen matemático del período
   const resumen = useMemo(() => {
     const base = calcularResumenPeriodo(turnosPeriodo, periodoSeleccionado.metaHoras, tarifa);
     if (turnosPeriodo.length === 0) {
@@ -78,15 +77,14 @@ export default function App() {
     return base;
   }, [turnosPeriodo, periodoSeleccionado, tarifa]);
 
-  // Formulario de carga
   const [nuevoTurno, setNuevoTurno] = useState({
     fecha: hoyStr,
     objetivoId: objetivos[0]?.id || '',
-    horaIngreso: '19:00',
-    horaEgreso: '07:00',
+    horaIngreso: '06:00',
+    horaEgreso: '14:00',
     esFrancoOFeriado: false,
     observaciones: '',
-    gpsCapturado: ''
+    gpsCapturado: objetivos[0]?.coords || ''
   });
 
   const vistaPreviaTurno = useMemo(
@@ -96,6 +94,15 @@ export default function App() {
 
   const aplicarTurnoRapido = (ingreso, egreso) => {
     setNuevoTurno((prev) => ({ ...prev, horaIngreso: ingreso, horaEgreso: egreso }));
+  };
+
+  const cambiarObjetivoTurno = (idObj) => {
+    const obj = objetivos.find((o) => o.id === idObj);
+    setNuevoTurno((prev) => ({
+      ...prev,
+      objetivoId: idObj,
+      gpsCapturado: obj?.coords || ''
+    }));
   };
 
   const capturarGPS = () => {
@@ -120,7 +127,6 @@ export default function App() {
       ...vistaPreviaTurno
     };
     setTurnos([registro, ...turnos]);
-    // Cambia automáticamente la vista al período del turno cargado
     setPeriodoSeleccionado(obtenerPeriodoContable(nuevoTurno.fecha));
     setModalCarga(false);
   };
@@ -141,7 +147,11 @@ export default function App() {
     const actualizados = [...objetivos, nuevo];
     setObjetivos(actualizados);
     if (!nuevoTurno.objetivoId) {
-      setNuevoTurno((prev) => ({ ...prev, objetivoId: nuevo.id }));
+      setNuevoTurno((prev) => ({
+        ...prev,
+        objetivoId: nuevo.id,
+        gpsCapturado: nuevo.coords || prev.gpsCapturado
+      }));
     }
     setNuevoObj({ nombre: '', direccion: '', coords: '' });
   };
@@ -151,7 +161,11 @@ export default function App() {
       const restantes = objetivos.filter((o) => o.id !== id);
       setObjetivos(restantes);
       if (nuevoTurno.objetivoId === id) {
-        setNuevoTurno((prev) => ({ ...prev, objetivoId: restantes[0]?.id || '' }));
+        setNuevoTurno((prev) => ({
+          ...prev,
+          objetivoId: restantes[0]?.id || '',
+          gpsCapturado: restantes[0]?.coords || ''
+        }));
       }
     }
   };
@@ -222,7 +236,6 @@ export default function App() {
       <main className="p-4 space-y-4">
         {pestana === 'inicio' && (
           <>
-            {/* TARJETA META MENSUAL */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-slate-300 font-medium">
@@ -254,7 +267,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* 3 TARJETAS DE HORAS */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="bg-[#131E32] p-3 rounded-xl border border-slate-800 text-center">
                 <Sun className="w-4 h-4 text-amber-400 mx-auto mb-1" />
@@ -275,7 +287,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* TARJETA NETO ESTIMADO */}
             <div className="bg-emerald-950/60 border border-emerald-700/40 p-4 rounded-2xl flex justify-between items-center text-left">
               <div>
                 <p className="text-xs text-emerald-300 font-medium">Neto estimado a cobrar</p>
@@ -286,7 +297,6 @@ export default function App() {
               <DollarSign className="w-8 h-8 text-emerald-400/80" />
             </div>
 
-            {/* BOTÓN FICHAR */}
             <button
               onClick={() => setModalCarga(true)}
               className="w-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition"
@@ -294,7 +304,6 @@ export default function App() {
               <Plus className="w-5 h-5" /> Fichar Turno / Cargar Jornada
             </button>
 
-            {/* ÚLTIMOS TURNOS */}
             <div className="space-y-2 pt-2">
               <div className="flex justify-between items-center">
                 <h2 className="text-sm font-semibold text-slate-300">Últimos turnos</h2>
@@ -328,6 +337,7 @@ export default function App() {
             </div>
           </>
         )}
+
         {pestana === 'registro' && (
           <div className="space-y-3">
             <PlanillaImprimible
@@ -347,8 +357,6 @@ export default function App() {
                 <Download className="w-3.5 h-3.5" /> Imprimir / PDF
               </button>
             </div>
-
-        
 
             {turnosPeriodo.length === 0 ? (
               <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
@@ -385,7 +393,7 @@ export default function App() {
             <form onSubmit={agregarObjetivo} className="bg-[#131E32] p-3.5 rounded-xl border border-slate-800 space-y-2.5">
               <input
                 type="text"
-                placeholder="Nombre del cliente (ej: Planta Industrial)"
+                placeholder="Nombre del cliente (ej: Tanque 20 de Junio)"
                 value={nuevoObj.nombre}
                 onChange={(e) => setNuevoObj({ ...nuevoObj, nombre: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm"
@@ -398,6 +406,30 @@ export default function App() {
                 onChange={(e) => setNuevoObj({ ...nuevoObj, direccion: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm"
               />
+              <div className="flex justify-between items-center bg-slate-900 p-2 rounded-lg border border-slate-700 gap-2">
+                <span className="text-xs text-slate-400 truncate">
+                  {nuevoObj.coords ? `Punto: ${nuevoObj.coords}` : 'Sin punto en mapa'}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {nuevoObj.coords && (
+                    <button
+                      type="button"
+                      onClick={() => setNuevoObj({ ...nuevoObj, coords: '' })}
+                      className="text-xs bg-red-500/20 text-red-400 px-2 py-1 rounded"
+                      title="Borrar ubicación"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMapaAbiertoPara('objetivo')}
+                    className="text-xs bg-sky-500/20 text-sky-400 px-2.5 py-1 rounded flex items-center gap-1"
+                  >
+                     Mapa
+                  </button>
+                </div>
+              </div>
               <button type="submit" className="w-full bg-sky-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">
                 + Guardar Objetivo
               </button>
@@ -412,6 +444,7 @@ export default function App() {
                   <div className="text-left">
                     <h3 className="font-semibold text-sm">{o.nombre}</h3>
                     <p className="text-xs text-slate-400">{o.direccion}</p>
+                    {o.coords && <p className="text-[11px] text-emerald-400 mt-0.5">GPS fijo: {o.coords}</p>}
                   </div>
                   <button
                     onClick={() => eliminarObjetivo(o.id)}
@@ -453,7 +486,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* CONFIGURADOR DE TARIFAS */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
               <h3 className="text-sm font-bold text-sky-400">Editar Valores de Convenio</h3>
               <div className="grid grid-cols-2 gap-3 text-xs">
@@ -496,7 +528,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* RESPALDO DE DATOS */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-left">
               <h3 className="text-sm font-bold text-slate-300">Copia de Seguridad</h3>
               <p className="text-xs text-slate-400">Guardá tus turnos en un archivo para no perderlos al cambiar de celular.</p>
@@ -532,7 +563,7 @@ export default function App() {
               <label className="text-xs text-slate-400">Objetivo</label>
               <select
                 value={nuevoTurno.objetivoId}
-                onChange={(e) => setNuevoTurno({ ...nuevoTurno, objetivoId: e.target.value })}
+                onChange={(e) => cambiarObjetivoTurno(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm mt-1"
               >
                 {objetivos.map((o) => (
@@ -541,43 +572,64 @@ export default function App() {
               </select>
             </div>
 
-            <div className="flex justify-between items-center bg-slate-900 p-2.5 rounded-lg border border-slate-700">
-              <span className="text-xs text-slate-300">
-                {nuevoTurno.gpsCapturado ? `GPS: ${nuevoTurno.gpsCapturado}` : 'Sin ubicación GPS capturada'}
-              </span>
-              <button
-                type="button"
-                onClick={capturarGPS}
-                className="text-xs bg-sky-500/20 text-sky-400 px-2.5 py-1 rounded flex items-center gap-1"
-              >
-                <Navigation className="w-3 h-3" /> Capturar GPS
-              </button>
+            {/* UBICACIÓN: MAPA MANUAL, GPS ACTUAL O QUITAR */}
+            <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700 space-y-2">
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-xs text-slate-300 truncate">
+                  {nuevoTurno.gpsCapturado ? `Ubicación: ${nuevoTurno.gpsCapturado}` : 'Sin ubicación marcada'}
+                </span>
+                {nuevoTurno.gpsCapturado && (
+                  <button
+                    type="button"
+                    onClick={() => setNuevoTurno((prev) => ({ ...prev, gpsCapturado: '' }))}
+                    className="text-[11px] bg-red-500/20 text-red-400 px-2 py-0.5 rounded shrink-0"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMapaAbiertoPara('turno')}
+                  className="text-xs bg-emerald-500/20 text-emerald-400 py-1.5 px-2 rounded flex items-center justify-center gap-1 font-medium"
+                >
+                   Marcar en mapa
+                </button>
+                <button
+                  type="button"
+                  onClick={capturarGPS}
+                  className="text-xs bg-sky-500/20 text-sky-400 py-1.5 px-2 rounded flex items-center justify-center gap-1 font-medium"
+                >
+                  <Navigation className="w-3.5 h-3.5" /> Mi GPS actual
+                </button>
+              </div>
             </div>
 
-            {/* TURNOS RÁPIDOS */}
+            {/* ATAJOS DE TURNO REALES: 6-14, 14-22, 22-06 */}
             <div>
               <label className="text-[11px] text-slate-400 block mb-1">Atajos de turno habitual:</label>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => aplicarTurnoRapido('07:00', '19:00')}
+                  onClick={() => aplicarTurnoRapido('06:00', '14:00')}
                   className="bg-slate-800 hover:bg-slate-700 text-xs py-1.5 rounded-lg text-sky-300 font-medium"
                 >
-                  07:00 – 19:00
+                  06:00 – 14:00
                 </button>
                 <button
                   type="button"
-                  onClick={() => aplicarTurnoRapido('19:00', '07:00')}
-                  className="bg-slate-800 hover:bg-slate-700 text-xs py-1.5 rounded-lg text-indigo-300 font-medium"
+                  onClick={() => aplicarTurnoRapido('14:00', '22:00')}
+                  className="bg-slate-800 hover:bg-slate-700 text-xs py-1.5 rounded-lg text-amber-300 font-medium"
                 >
-                  19:00 – 07:00
+                  14:00 – 22:00
                 </button>
                 <button
                   type="button"
-                  onClick={() => aplicarTurnoRapido('21:00', '06:00')}
+                  onClick={() => aplicarTurnoRapido('22:00', '06:00')}
                   className="bg-slate-800 hover:bg-slate-700 text-xs py-1.5 rounded-lg text-indigo-300 font-medium"
                 >
-                  21:00 – 06:00
+                  22:00 – 06:00
                 </button>
               </div>
             </div>
@@ -612,7 +664,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* DESGLOSE AUTOMÁTICO EN VIVO */}
             <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 grid grid-cols-3 text-center">
               <div>
                 <p className="text-[11px] text-slate-400">Diurnas</p>
@@ -651,6 +702,22 @@ export default function App() {
             </button>
           </form>
         </div>
+      )}
+
+      {/* SELECTOR DE MAPA TÁCTIL */}
+      {mapaAbiertoPara && (
+        <SelectorMapa
+          coordsIniciales={mapaAbiertoPara === 'turno' ? nuevoTurno.gpsCapturado : nuevoObj.coords}
+          onConfirmar={(coords) => {
+            if (mapaAbiertoPara === 'turno') {
+              setNuevoTurno((prev) => ({ ...prev, gpsCapturado: coords }));
+            } else {
+              setNuevoObj((prev) => ({ ...prev, coords }));
+            }
+            setMapaAbiertoPara(null);
+          }}
+          onCancelar={() => setMapaAbiertoPara(null)}
+        />
       )}
 
       {/* BARRA DE NAVEGACIÓN INFERIOR */}
