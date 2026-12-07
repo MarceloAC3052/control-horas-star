@@ -1,11 +1,19 @@
 {
+  "id": "/",
   "name": "Control de Horas y Turnos",
   "short_name": "Horas STAR",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0B1320",
   "theme_color": "#0B1320",
   "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/logo.png",
       "sizes": "512x512",

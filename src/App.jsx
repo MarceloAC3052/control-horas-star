@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, Calendar, MapPin, DollarSign, Plus, Sun, Moon,
   Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight,
-  Upload, Pencil, User, List, CalendarDays
+  Upload, Pencil, User, List, CalendarDays, Smartphone, Share
 } from 'lucide-react';
 import {
   obtenerFechaLocalISO,
@@ -70,6 +70,13 @@ export default function App() {
   const [generandoDOCX, setGenerandoDOCX] = useState(false);
   const [objetivoPlanillaId, setObjetivoPlanillaId] = useState('todos');
 
+  // Estados para instalación directa PWA (Chrome, Brave, Samsung, Edge, Safari)
+  const [eventoInstalacion, setEventoInstalacion] = useState(null);
+  const [appInstalada, setAppInstalada] = useState(() =>
+    window.matchMedia('(display-mode: standalone)').matches || Boolean(window.navigator.standalone)
+  );
+  const [mostrarAyudaInstalar, setMostrarAyudaInstalar] = useState(false);
+
   const [perfil, setPerfil] = useState(() =>
     leerLocalStorage('star_perfil', PERFIL_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
   );
@@ -90,6 +97,36 @@ export default function App() {
   useEffect(() => guardarLocalStorage('star_turnos', turnos), [turnos]);
   useEffect(() => guardarLocalStorage('star_objetivos', objetivos), [objetivos]);
   useEffect(() => guardarLocalStorage('star_tarifa', tarifa), [tarifa]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setEventoInstalacion(e);
+    };
+    const onAppInstalled = () => {
+      setAppInstalada(true);
+      setEventoInstalacion(null);
+      setMostrarAyudaInstalar(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const instalarAppDirecto = async () => {
+    if (eventoInstalacion) {
+      eventoInstalacion.prompt();
+      const { outcome } = await eventoInstalacion.userChoice;
+      if (outcome === 'accepted') {
+        setEventoInstalacion(null);
+      }
+      return;
+    }
+    setMostrarAyudaInstalar(true);
+  };
 
   const [hoyStr] = useState(() => obtenerFechaLocalISO());
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(() => obtenerPeriodoContable(hoyStr));
@@ -120,14 +157,12 @@ export default function App() {
     );
   }, [turnosPeriodo, objetivos]);
 
-  // Si al cambiar de mes el objetivo filtrado ya no tiene turnos, vuelve a 'todos'
   useEffect(() => {
     if (objetivoPlanillaId !== 'todos' && !objetivosEnPeriodo.some((o) => String(o.id) === String(objetivoPlanillaId))) {
       setObjetivoPlanillaId('todos');
     }
   }, [objetivosEnPeriodo, objetivoPlanillaId]);
 
-  // Turnos filtrados tanto para la vista de Registro (Calendario/Lista) como para la descarga de Planilla
   const turnosPlanilla = useMemo(() => {
     if (objetivosEnPeriodo.length <= 1 || objetivoPlanillaId === 'todos') return turnosPeriodo;
     return turnosPeriodo.filter((t) => String(t.objetivoId) === String(objetivoPlanillaId));
@@ -216,7 +251,7 @@ export default function App() {
         const coords = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
         setNuevoTurno((prev) => ({ ...prev, gpsCapturado: coords }));
       },
-      () => alert('No se pudo obtener ubicación. Revisá los permisos en Safari.')
+      () => alert('No se pudo obtener ubicación. Revisá los permisos en el navegador.')
     );
   };
 
@@ -258,7 +293,6 @@ export default function App() {
     }
   };
 
-  // Gestión y edición de objetivos
   const [formObj, setFormObj] = useState({ nombre: '', direccion: '', coords: '' });
   const [editandoObjId, setEditandoObjId] = useState(null);
 
@@ -318,7 +352,6 @@ export default function App() {
     }
   };
 
-  // Descarga usando la plantilla original PlanillaDeAsistencias26al25.docx
   const descargarPlanillaDOCX = async () => {
     setGenerandoDOCX(true);
     try {
@@ -344,7 +377,6 @@ export default function App() {
     }
   };
 
-  // Respaldo y restauración JSON
   const exportarBackup = () => {
     const data = JSON.stringify({ perfil, turnos, objetivos, tarifa }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
@@ -433,6 +465,28 @@ export default function App() {
         </div>
       </header>
 
+      {/* BANNER DIRECTO DE INSTALACIÓN (SOLO SI AÚN NO ESTÁ INSTALADA) */}
+      {!appInstalada && (
+        <div className="mx-4 mt-3 bg-gradient-to-r from-sky-500/20 to-indigo-500/20 border border-sky-500/40 rounded-2xl p-3 flex items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0 text-left">
+            <div className="w-9 h-9 rounded-xl bg-sky-400/20 border border-sky-400/40 flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5 text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-100 truncate">Instalar App en el celular</p>
+              <p className="text-[11px] text-slate-400 truncate">Acceso directo sin navegador</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={instalarAppDirecto}
+            className="bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 shrink-0 shadow-md shadow-sky-500/20 transition"
+          >
+            <Download className="w-3.5 h-3.5" /> Instalar
+          </button>
+        </div>
+      )}
+
       {/* CONTENIDO PRINCIPAL */}
       <main className="p-4 space-y-4">
         {pestana === 'inicio' && (
@@ -489,7 +543,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* SOLO APARECE A COBRAR CUANDO TIENE HORAS EXTRAS */}
             {resumen.tieneExtras && (
               <div className="bg-emerald-950/60 border border-emerald-700/40 p-4 rounded-2xl flex justify-between items-center text-left">
                 <div>
@@ -719,7 +772,6 @@ export default function App() {
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-left">Horas Extras y Valor Hora</h2>
 
-            {/* RESUMEN DE HORAS DEL CICLO */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-400">Meta del período</span>
@@ -760,7 +812,6 @@ export default function App() {
               )}
             </div>
 
-            {/* PRECIO POR HORA EDITABLE */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
               <h3 className="text-sm font-bold text-sky-400">Valor de la Hora (Editable)</h3>
               <p className="text-xs text-slate-400">
@@ -798,7 +849,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* COPIA DE SEGURIDAD */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-left">
               <h3 className="text-sm font-bold text-slate-300">Copia de Seguridad</h3>
               <p className="text-xs text-slate-400">Guardá tus turnos, perfil y objetivos en un archivo para no perderlos.</p>
@@ -850,7 +900,6 @@ export default function App() {
               </select>
             </div>
 
-            {/* UBICACIÓN */}
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700 space-y-2">
               <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-slate-300 truncate">
@@ -884,7 +933,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* ATAJOS DE TURNO */}
             <div className="space-y-1.5">
               <label className="text-[11px] text-slate-400 block">Atajos de turno (8 hs y 12 hs):</label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -1013,6 +1061,46 @@ export default function App() {
               {editandoTurnoId ? 'Guardar Cambios' : 'Guardar Jornada'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL DE AYUDA PARA INSTALACIÓN MANUAL (CHROME, BRAVE, SAMSUNG, SAFARI) */}
+      {mostrarAyudaInstalar && (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-4 print:hidden">
+          <div className="bg-[#131E32] w-full max-w-md rounded-2xl p-4 border border-slate-700 space-y-3 text-left">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-base text-sky-400">Cómo instalar la App</h3>
+              <button
+                type="button"
+                onClick={() => setMostrarAyudaInstalar(false)}
+                className="text-xs text-slate-400 hover:text-slate-200"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1.5 text-xs text-slate-300">
+              <p className="font-bold text-emerald-400">En Android (Chrome, Brave o Samsung):</p>
+              <p>1. Si abriste el link desde WhatsApp, tocá los <strong>3 puntos (⋮)</strong> y elegí <strong>"Abrir en Chrome"</strong> o <strong>"Abrir en Brave"</strong>.</p>
+              <p>2. En el navegador, tocá los <strong>3 puntos (⋮)</strong> (arriba en Chrome, abajo a la derecha en Brave) → <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong> (también figura dentro de <strong>Compartir...</strong>).</p>
+            </div>
+
+            <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1.5 text-xs text-slate-300">
+              <p className="font-bold text-sky-400">En iPhone (Safari):</p>
+              <p className="flex items-center gap-1 flex-wrap">
+                1. Tocá el botón <strong>Compartir</strong> (<Share className="w-3.5 h-3.5 inline text-sky-400" />) en la barra inferior de Safari.
+              </p>
+              <p>2. Elegí <strong>"Agregar a inicio"</strong> y confirmá arriba a la derecha.</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMostrarAyudaInstalar(false)}
+              className="w-full bg-sky-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs"
+            >
+              Entendido
+            </button>
+          </div>
         </div>
       )}
 
