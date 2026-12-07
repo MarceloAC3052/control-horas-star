@@ -13,7 +13,7 @@ import {
   obtenerDiasParaCierre,
   buscarSuperposicionTurno
 } from './utils/calculosHoras';
-import PlanillaImprimible from './components/PlanillaImprimible';
+import { generarPlanillaDocxBlob } from './utils/generarPlanillaDocx';
 import SelectorMapa from './components/SelectorMapa';
 import CalendarioPeriodo from './components/CalendarioPeriodo';
 import ModalPerfil from './components/ModalPerfil';
@@ -56,6 +56,7 @@ const PERFIL_INICIAL = {
   dni: '',
   celular: '',
   foto: '',
+  firma: '',
   configurado: false
 };
 
@@ -66,7 +67,7 @@ export default function App() {
   const [editandoTurnoId, setEditandoTurnoId] = useState(null);
   const [modalPerfilAbierto, setModalPerfilAbierto] = useState(false);
   const [mapaAbiertoPara, setMapaAbiertoPara] = useState(null); // 'turno' | 'objetivo' | null
-  const [generandoPDF, setGenerandoPDF] = useState(false);
+  const [generandoDOCX, setGenerandoDOCX] = useState(false);
   const [objetivoPlanillaId, setObjetivoPlanillaId] = useState('todos');
 
   const [perfil, setPerfil] = useState(() =>
@@ -303,31 +304,30 @@ export default function App() {
     }
   };
 
-  // Descarga directa de PDF compatible con iOS PWA
-  const descargarPlanillaPDF = async () => {
-    if (!window.html2pdf) {
-      window.print();
-      return;
+  // Descarga usando la plantilla original PlanillaDeAsistencias26al25.docx
+  const descargarPlanillaDOCX = async () => {
+    setGenerandoDOCX(true);
+    try {
+      const blob = await generarPlanillaDocxBlob({
+        periodo: periodoSeleccionado,
+        turnos: turnosPlanilla,
+        objetivo: objetivoPlanilla,
+        resumen: resumenPlanilla,
+        operario: nombreCompleto,
+        legajo: perfil.legajo,
+        firma: perfil.firma
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Planilla-STAR-${periodoSeleccionado.idPeriodo}.docx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      alert(err?.message || 'No se pudo generar la planilla Word original.');
+    } finally {
+      setGenerandoDOCX(false);
     }
-
-    setGenerandoPDF(true);
-    setTimeout(async () => {
-      try {
-        const elemento = document.getElementById('planilla-star-print');
-        const opciones = {
-          margin: 5,
-          filename: `Planilla-STAR-${periodoSeleccionado.idPeriodo}.pdf`,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
-        };
-        await window.html2pdf().set(opciones).from(elemento).save();
-      } catch {
-        alert('No se pudo generar el PDF. Probá exportar el respaldo JSON.');
-      } finally {
-        setGenerandoPDF(false);
-      }
-    }, 150);
   };
 
   // Respaldo y restauración JSON
@@ -533,20 +533,7 @@ export default function App() {
 
         {pestana === 'registro' && (
           <div className="space-y-3">
-            {/* CONTENEDOR FUERA DE PANTALLA PARA GENERAR EL PDF EN IOS */}
-            <div className="fixed -left-[9999px] top-0 print:static print:left-0">
-              <PlanillaImprimible
-                periodo={periodoSeleccionado}
-                turnos={turnosPlanilla}
-                objetivo={objetivoPlanilla}
-                resumen={resumenPlanilla}
-                operario={nombreCompleto}
-                legajo={perfil.legajo}
-                modoExportacion={true}
-              />
-            </div>
-
-            <div className="flex justify-between items-center gap-2 print:hidden">
+            <div className="flex justify-between items-center gap-2">
               <h2 className="text-base font-bold text-left truncate">
                 Planilla {periodoSeleccionado.etiqueta}
               </h2>
@@ -565,19 +552,20 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  disabled={generandoPDF}
-                  onClick={descargarPlanillaPDF}
-                  className="text-xs bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1 text-sky-300 font-medium disabled:opacity-50"
+                  disabled={generandoDOCX}
+                  onClick={descargarPlanillaDOCX}
+                  className="text-xs bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-sky-300 font-medium disabled:opacity-50"
+                  title="Descargar planilla original completa y firmada (.docx)"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  {generandoPDF ? 'Generando...' : 'Descargar PDF'}
+                  {generandoDOCX ? 'Armando...' : 'Descargar'}
                 </button>
               </div>
             </div>
 
             {objetivosEnPeriodo.length > 1 && (
               <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 flex items-center justify-between gap-2 print:hidden">
-                <label className="text-xs text-slate-400 shrink-0">Objetivo del PDF:</label>
+                <label className="text-xs text-slate-400 shrink-0">Objetivo de planilla:</label>
                 <select
                   value={objetivoPlanillaId}
                   onChange={(e) => setObjetivoPlanillaId(e.target.value)}
@@ -883,8 +871,8 @@ export default function App() {
             </div>
 
             {/* ATAJOS DE TURNO */}
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Atajos de turno habitual:</label>
+            <div className="space-y-1.5">
+              <label className="text-[11px] text-slate-400 block">Atajos de turno (8 hs y 12 hs):</label>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
@@ -906,6 +894,22 @@ export default function App() {
                   className="bg-slate-800 hover:bg-slate-700 text-xs py-1.5 rounded-lg text-indigo-300 font-medium"
                 >
                   22:00 – 06:00
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => aplicarTurnoRapido('06:00', '18:00')}
+                  className="bg-slate-800 hover:bg-slate-700 border border-sky-500/20 text-xs py-1.5 rounded-lg text-sky-200 font-medium"
+                >
+                  06:00 – 18:00 (12 hs)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => aplicarTurnoRapido('18:00', '06:00')}
+                  className="bg-slate-800 hover:bg-slate-700 border border-indigo-500/20 text-xs py-1.5 rounded-lg text-indigo-200 font-medium"
+                >
+                  18:00 – 06:00 (12 hs)
                 </button>
               </div>
             </div>

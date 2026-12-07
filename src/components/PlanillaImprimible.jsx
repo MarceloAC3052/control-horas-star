@@ -1,5 +1,63 @@
 import React from 'react';
 
+function LogoSTAR() {
+  return (
+    <div className="inline-flex flex-col items-center leading-none select-none">
+      <svg viewBox="0 0 180 44" className="w-28 h-7" aria-label="STAR">
+        <defs>
+          <pattern id="star-stripes" width="180" height="4" patternUnits="userSpaceOnUse">
+            <rect x="0" y="0" width="180" height="2" fill="#111111" />
+            <rect x="0" y="2" width="180" height="2" fill="#ffffff" />
+          </pattern>
+          <mask id="star-cutout">
+            <rect x="0" y="0" width="180" height="44" fill="white" />
+            <polygon
+              points="93,12 95.3,18.4 102,18.6 96.7,22.6 98.6,29 93,25.2 87.4,29 89.3,22.6 84,18.6 90.7,18.4"
+              fill="black"
+            />
+          </mask>
+        </defs>
+        <g mask="url(#star-cutout)">
+          <text
+            x="90"
+            y="38"
+            textAnchor="middle"
+            fontFamily="Arial Black, Impact, sans-serif"
+            fontWeight="900"
+            fontSize="42"
+            letterSpacing="2"
+            fill="#111111"
+          >
+            STAR
+          </text>
+          <rect x="0" y="27" width="180" height="17" fill="url(#star-stripes)" opacity="0.85" />
+        </g>
+        <polygon
+          points="93,12 95.3,18.4 102,18.6 96.7,22.6 98.6,29 93,25.2 87.4,29 89.3,22.6 84,18.6 90.7,18.4"
+          fill="#ffffff"
+        />
+      </svg>
+      <span className="text-[7px] font-extrabold tracking-[0.14em] text-black mt-0.5">
+        SERVICIOS EMPRESARIOS
+      </span>
+    </div>
+  );
+}
+
+function CeldaFirma({ activa, firmaOperario }) {
+  return (
+    <td className="border border-black px-0.5 py-0 align-middle">
+      {activa && firmaOperario ? (
+        <img
+          src={firmaOperario}
+          alt="Firma"
+          className="h-3 max-w-[44px] mx-auto object-contain block"
+        />
+      ) : null}
+    </td>
+  );
+}
+
 export default function PlanillaImprimible({
   periodo,
   turnos,
@@ -7,8 +65,11 @@ export default function PlanillaImprimible({
   resumen,
   operario = '',
   legajo = '',
+  firma = '',
+  firmaOperario = '',
   modoExportacion = false
 }) {
+  const firmaActiva = firmaOperario || firma;
   const diasCiclo = [];
   const totalDiasMesInicio = periodo.diasCiclo;
 
@@ -30,7 +91,8 @@ export default function PlanillaImprimible({
       tardeIn: '', tardeOut: '',
       nocheIn: '', nocheOut: '',
       diurnas: 0,
-      nocturnas: 0
+      nocturnas: 0,
+      observaciones: []
     };
 
     turnosDia.forEach((t) => {
@@ -47,157 +109,214 @@ export default function PlanillaImprimible({
       }
       fila.diurnas += t.horasDiurnas;
       fila.nocturnas += t.horasNocturnas;
+      if (t.esFrancoOFeriado) fila.observaciones.push('Franco/Fer 100%');
+      if (t.observaciones) fila.observaciones.push(t.observaciones);
     });
 
-    return fila;
+    return {
+      ...fila,
+      observacionesTexto: fila.observaciones.join(' · ')
+    };
   };
 
   return (
     <div
       id="planilla-star-print"
       className={`${
-        modoExportacion ? 'block w-[1040px]' : 'hidden print:block w-full'
-      } bg-white text-black p-3 font-sans text-[9px] leading-tight`}
+        modoExportacion ? 'block w-[1060px]' : 'hidden print:block w-full'
+      } bg-white text-black p-2.5 font-sans text-[8.5px] leading-tight`}
     >
-      {/* ENCABEZADO SUPERIOR */}
-      <table className="w-full border-collapse border border-black mb-1">
+      <table className="w-full border-collapse border border-black text-center table-fixed">
+        <colgroup>
+          <col className="w-[26px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[54px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[46px]" />
+          <col className="w-[50px]" />
+          <col className="w-[56px]" />
+          <col className="w-[140px]" />
+        </colgroup>
+
         <tbody>
+          {/* ENCABEZADO ORIGINAL STAR */}
           <tr>
-            <td className="border border-black p-1.5 w-1/4 text-center align-middle">
-              <div className="font-black text-base tracking-widest">STAR</div>
-              <div className="text-[7px] font-bold tracking-wider">SERVICIOS EMPRESARIOS</div>
+            <td colSpan={3} className="border border-black p-1 text-center align-middle">
+              <LogoSTAR />
             </td>
-            <td className="border border-black p-1.5 w-2/4 text-center align-middle font-bold text-xs">
+            <td colSpan={12} className="border border-black p-1.5 text-center align-middle font-bold text-xs tracking-wide">
               PLANILLA DE ASISTENCIA SERVICIOS DE VIGILANCIA
             </td>
-            <td className="border border-black p-1.5 w-1/4 text-right align-top text-[8px]">
-              <div>Rev. 7</div>
-              <div>Fecha: 19-11-2024</div>
+            <td colSpan={1} className="border border-black p-1 text-center align-middle text-[8px] font-semibold">
+              Rev. 7
             </td>
           </tr>
-        </tbody>
-      </table>
 
-      {/* DATOS DEL OPERARIO Y CLIENTE */}
-      <table className="w-full border-collapse border border-black mb-1 text-[8.5px]">
-        <tbody>
-          <tr>
-            <td className="border border-black px-1.5 py-1 w-1/3">
-              <strong>MES:</strong> {periodo.etiqueta}
-            </td>
-            <td className="border border-black px-1.5 py-1 w-2/3">
-              <strong>CLIENTE:</strong> {objetivo?.nombre || 'Todos los objetivos'}
-            </td>
+          {/* DATOS DEL MES, OPERARIO Y CLIENTE */}
+          <tr className="text-left text-[8.5px]">
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">MES:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">{periodo.etiqueta}</td>
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">CLIENTE:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">{objetivo?.nombre || 'Todos los objetivos'}</td>
           </tr>
-          <tr>
-            <td className="border border-black px-1.5 py-1">
-              <strong>OPERARIO:</strong> {operario}
-            </td>
-            <td className="border border-black px-1.5 py-1">
-              <strong>DOMICILIO:</strong> {objetivo?.direccion || ''}
-            </td>
+          <tr className="text-left text-[8.5px]">
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">OPERARIO:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">{operario}</td>
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">DOMICILIO:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">{objetivo?.direccion || ''}</td>
           </tr>
-          <tr>
-            <td className="border border-black px-1.5 py-1">
-              <strong>LEGAJO:</strong> {legajo}
-            </td>
-            <td className="border border-black px-1.5 py-1">
-              <strong>LOCALIDAD/PCIA.:</strong> Salta Capital, Salta
-            </td>
+          <tr className="text-left text-[8.5px]">
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">LEGAJO:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">{legajo}</td>
+            <td colSpan={2} className="border border-black px-1.5 py-0.5 font-bold bg-gray-50">LOCALIDAD/PCIA.:</td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">Salta Capital, Salta</td>
           </tr>
-        </tbody>
-      </table>
 
-      {/* GRILLA DE HORARIOS 26 AL 25 */}
-      <table className="w-full border-collapse border border-black text-center text-[8px]">
-        <thead>
-          <tr className="bg-gray-100 font-bold">
-            <th rowSpan={2} className="border border-black w-7">Día</th>
-            <th colSpan={4} className="border border-black">TURNO MAÑANA</th>
-            <th colSpan={4} className="border border-black">TURNO TARDE</th>
-            <th rowSpan={2} className="border border-black w-14">Total Horas<br />DIURNAS<br /><span className="text-[7px] font-normal">06:00 a 21:00</span></th>
-            <th colSpan={4} className="border border-black">TURNO NOCHE</th>
-            <th rowSpan={2} className="border border-black w-14">Total Horas<br />NOCTURNAS<br /><span className="text-[7px] font-normal">21:00 a 06:00</span></th>
+          <tr>
+            <td colSpan={16} className="border border-black h-2 bg-white" />
           </tr>
-          <tr className="bg-gray-100 text-[7px]">
-            <th className="border border-black">Hs Ingreso</th>
-            <th className="border border-black">Firma Operario</th>
-            <th className="border border-black">Hs Egreso</th>
-            <th className="border border-black">Firma Operario</th>
-            <th className="border border-black">Hs Ingreso</th>
-            <th className="border border-black">Firma Operario</th>
-            <th className="border border-black">Hs Egreso</th>
-            <th className="border border-black">Firma Operario</th>
-            <th className="border border-black">Hs Ingreso</th>
-            <th className="border border-black">Firma Operario</th>
-            <th className="border border-black">Hs Egreso</th>
-            <th className="border border-black">Firma Operario</th>
+
+          {/* CABECERA DE LA GRILLA DE 16 COLUMNAS */}
+          <tr className="bg-gray-100 font-bold text-[8px]">
+            <th className="border border-black" />
+            <th colSpan={4} className="border border-black py-0.5">TURNO MAÑANA</th>
+            <th colSpan={4} className="border border-black py-0.5">TURNO TARDE</th>
+            <th className="border border-black" />
+            <th colSpan={4} className="border border-black py-0.5">TURNO NOCHE</th>
+            <th className="border border-black" />
+            <th className="border border-black" />
           </tr>
-        </thead>
-        <tbody>
+
+          <tr className="bg-gray-100 font-bold text-[7.5px]">
+            <th className="border border-black" />
+            <th colSpan={8} className="border border-black py-0.5 font-semibold">06:00 a 21:00</th>
+            <th rowSpan={2} className="border border-black px-0.5 leading-tight">
+              Total Horas<br />DIURNAS
+            </th>
+            <th colSpan={4} className="border border-black py-0.5 font-semibold">21:00 a 06:00</th>
+            <th rowSpan={2} className="border border-black px-0.5 leading-tight">
+              Total Horas<br />NOCTURNAS
+            </th>
+            <th rowSpan={2} className="border border-black px-1 leading-tight">
+              OBSERVACIONES<br />DEL SUPERVISOR
+            </th>
+          </tr>
+
+          <tr className="bg-gray-100 text-[7px] font-bold">
+            <th className="border border-black py-0.5">Día</th>
+            <th className="border border-black py-0.5">Hs Ingreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+            <th className="border border-black py-0.5">Hs Egreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+            <th className="border border-black py-0.5">Hs Ingreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+            <th className="border border-black py-0.5">Hs Egreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+            <th className="border border-black py-0.5">Hs Ingreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+            <th className="border border-black py-0.5">Hs Egreso</th>
+            <th className="border border-black py-0.5">Firma Operario</th>
+          </tr>
+
+          {/* FILAS DEL CICLO (26 AL 25) */}
           {diasCiclo.map((item) => {
             const f = obtenerFilaDia(item);
             return (
-              <tr key={`${item.anio}-${item.mes}-${item.dia}`} className="h-[14px]">
+              <tr key={`${item.anio}-${item.mes}-${item.dia}`} className="h-[15px] text-[8px]">
                 <td className="border border-black font-bold bg-gray-50">
                   {String(item.dia).padStart(2, '0')}
                 </td>
+
                 <td className="border border-black">{f.mananaIn}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.mananaIn)} firmaOperario={firmaActiva} />
                 <td className="border border-black">{f.mananaOut}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.mananaOut)} firmaOperario={firmaActiva} />
+
                 <td className="border border-black">{f.tardeIn}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.tardeIn)} firmaOperario={firmaActiva} />
                 <td className="border border-black">{f.tardeOut}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.tardeOut)} firmaOperario={firmaActiva} />
+
                 <td className="border border-black font-semibold">
                   {f.diurnas > 0 ? Number(f.diurnas.toFixed(2)) : ''}
                 </td>
+
                 <td className="border border-black">{f.nocheIn}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.nocheIn)} firmaOperario={firmaActiva} />
                 <td className="border border-black">{f.nocheOut}</td>
-                <td className="border border-black"></td>
+                <CeldaFirma activa={Boolean(f.nocheOut)} firmaOperario={firmaActiva} />
+
                 <td className="border border-black font-semibold">
                   {f.nocturnas > 0 ? Number(f.nocturnas.toFixed(2)) : ''}
+                </td>
+
+                <td className="border border-black text-left px-1 text-[7px] truncate">
+                  {f.observacionesTexto}
                 </td>
               </tr>
             );
           })}
 
-          <tr className="font-bold bg-gray-100 h-5">
+          {/* TOTALES DIURNAS Y NOCTURNAS */}
+          <tr className="font-bold bg-gray-100 h-5 text-[8.5px]">
             <td colSpan={9} className="border border-black text-right pr-2">TOTAL</td>
             <td className="border border-black">{resumen.totalDiurnas}</td>
             <td colSpan={4} className="border border-black text-right pr-2">TOTAL</td>
             <td className="border border-black">{resumen.totalNocturnas}</td>
+            <td className="border border-black" />
           </tr>
-        </tbody>
-      </table>
 
-      {/* PIE CON OBSERVACIONES, FIRMAS Y TOTAL GENERAL */}
-      <table className="w-full border-collapse border border-black mt-1 text-[8px]">
-        <tbody>
           <tr>
-            <td className="border border-black p-1.5 w-1/2 align-top h-12">
-              <strong>OBSERVACIONES DEL SUPERVISOR:</strong>
+            <td colSpan={16} className="border border-black h-2 bg-white" />
+          </tr>
+
+          {/* TOTAL GENERAL */}
+          <tr className="text-[8.5px]">
+            <td colSpan={11} className="border border-black" />
+            <td colSpan={2} className="border border-black font-bold bg-gray-100 py-1">
+              TOTAL GENERAL
             </td>
-            <td className="border border-black p-1.5 w-1/6 text-center align-bottom">
+            <td colSpan={2} className="border border-black font-black bg-gray-50 py-1 text-[9.5px]">
+              {resumen.totalTrabajadas} hs
+            </td>
+            <td className="border border-black" />
+          </tr>
+
+          {/* FIRMAS CLIENTE Y SUPERVISOR */}
+          <tr className="text-[8px]">
+            <td colSpan={2} className="border border-black" />
+            <td colSpan={3} className="border border-black pt-6 pb-1 px-2 align-bottom">
               <div className="border-t border-black pt-0.5 font-bold">FIRMA CLIENTE</div>
             </td>
-            <td className="border border-black p-1.5 w-1/6 text-center align-bottom">
+            <td colSpan={2} className="border border-black" />
+            <td colSpan={3} className="border border-black pt-6 pb-1 px-2 align-bottom">
               <div className="border-t border-black pt-0.5 font-bold">FIRMA SUPERVISOR</div>
             </td>
-            <td className="border border-black p-1.5 w-1/6 text-center align-middle bg-gray-100">
-              <div className="font-bold text-[8px]">TOTAL GENERAL</div>
-              <div className="text-sm font-black mt-0.5">{resumen.totalTrabajadas} hs</div>
+            <td colSpan={6} className="border border-black" />
+          </tr>
+
+          {/* PIE DEL FORMULARIO ORIGINAL */}
+          <tr className="text-[7.5px] text-gray-700 text-left">
+            <td colSpan={5} className="border border-black px-1.5 py-0.5">
+              Elaboró: Soledad Montoya
+            </td>
+            <td colSpan={6} className="border border-black px-1.5 py-0.5">
+              Aprobó: Equipo de Calidad
+            </td>
+            <td colSpan={5} className="border border-black px-1.5 py-0.5">
+              Fecha: 19-11-2024
             </td>
           </tr>
         </tbody>
       </table>
-
-      <div className="flex justify-between text-[7.5px] text-gray-600 mt-1 px-1">
-        <span>Elaboró: Soledad Montoya</span>
-        <span>Aprobó: Equipo de Calidad</span>
-      </div>
     </div>
   );
 }

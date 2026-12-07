@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Camera, User, X, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, User, X, Check, RotateCcw } from 'lucide-react';
 
 export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, onCerrar }) {
   const [form, setForm] = useState({
@@ -9,8 +9,78 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
     fechaIngreso: perfil?.fechaIngreso || '',
     dni: perfil?.dni || '',
     celular: perfil?.celular || '',
-    foto: perfil?.foto || ''
+    foto: perfil?.foto || '',
+    firma: perfil?.firma || ''
   });
+
+  const canvasFirmaRef = useRef(null);
+  const dibujandoRef = useRef(false);
+  const firmaInicialRef = useRef(perfil?.firma || '');
+
+  useEffect(() => {
+    const canvas = canvasFirmaRef.current;
+    const firmaGuardada = firmaInicialRef.current;
+    if (!canvas || !firmaGuardada) return;
+
+    const img = new Image();
+    img.onload = () => {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = firmaGuardada;
+  }, []);
+
+  const obtenerPosicionCanvas = (e) => {
+    const canvas = canvasFirmaRef.current;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (canvas.width / rect.width),
+      y: (e.clientY - rect.top) * (canvas.height / rect.height)
+    };
+  };
+
+  const iniciarTrazo = (e) => {
+    const canvas = canvasFirmaRef.current;
+    if (!canvas) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    const ctx = canvas.getContext('2d');
+    const { x, y } = obtenerPosicionCanvas(e);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    dibujandoRef.current = true;
+  };
+
+  const moverTrazo = (e) => {
+    if (!dibujandoRef.current) return;
+    const canvas = canvasFirmaRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const { x, y } = obtenerPosicionCanvas(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const finalizarTrazo = () => {
+    if (!dibujandoRef.current) return;
+    dibujandoRef.current = false;
+    const canvas = canvasFirmaRef.current;
+    if (!canvas) return;
+    setForm((prev) => ({ ...prev, firma: canvas.toDataURL('image/png') }));
+  };
+
+  const limpiarFirma = () => {
+    const canvas = canvasFirmaRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    setForm((prev) => ({ ...prev, firma: '' }));
+  };
 
   // Comprime la imagen a 200x200 px para guardarla liviana en localStorage
   const manejarFoto = (e) => {
@@ -58,7 +128,7 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
     <div className="fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <form
         onSubmit={handleSubmit}
-        className="bg-[#131E32] w-full max-w-md rounded-2xl p-5 border border-slate-700 space-y-4 text-left my-auto"
+        className="bg-[#131E32] w-full max-w-md rounded-2xl p-5 border border-slate-700 space-y-4 text-left my-auto max-h-[92vh] overflow-y-auto"
       >
         <div className="flex justify-between items-start">
           <div>
@@ -102,7 +172,7 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
             <input
               type="text"
               required
-              placeholder="NOMBRE"
+              placeholder="Ej: Marcelo"
               value={form.nombre}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"
@@ -112,7 +182,7 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
             <label className="text-slate-400 block mb-1">Apellido</label>
             <input
               type="text"
-              placeholder="APELLIDO"
+              placeholder="Ej: Condori"
               value={form.apellido}
               onChange={(e) => setForm({ ...form, apellido: e.target.value })}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"
@@ -158,6 +228,38 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
               value={form.celular}
               onChange={(e) => setForm({ ...form, celular: e.target.value })}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"
+            />
+          </div>
+        </div>
+
+        {/* FIRMA DEL OPERARIO PARA LA PLANILLA PDF */}
+        <div className="space-y-1.5 text-xs">
+          <div className="flex justify-between items-center">
+            <label className="text-slate-400">Mi firma (sale en la planilla)</label>
+            <button
+              type="button"
+              onClick={limpiarFirma}
+              className="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1"
+            >
+              <RotateCcw className="w-3 h-3" /> Borrar firma
+            </button>
+          </div>
+          <div className="relative bg-white rounded-xl border border-slate-600 overflow-hidden">
+            {!form.firma && (
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-slate-400">
+                Dibujá tu firma con el dedo acá
+              </span>
+            )}
+            <canvas
+              ref={canvasFirmaRef}
+              width={360}
+              height={100}
+              onPointerDown={iniciarTrazo}
+              onPointerMove={moverTrazo}
+              onPointerUp={finalizarTrazo}
+              onPointerCancel={finalizarTrazo}
+              onPointerLeave={finalizarTrazo}
+              className="w-full h-24 touch-none cursor-crosshair block"
             />
           </div>
         </div>
