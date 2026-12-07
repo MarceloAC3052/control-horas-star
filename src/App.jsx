@@ -10,7 +10,8 @@ import {
   moverPeriodo,
   desglosarTurno,
   calcularResumenPeriodo,
-  obtenerDiasParaCierre
+  obtenerDiasParaCierre,
+  buscarSuperposicionTurno
 } from './utils/calculosHoras';
 import PlanillaImprimible from './components/PlanillaImprimible';
 import SelectorMapa from './components/SelectorMapa';
@@ -145,6 +146,11 @@ export default function App() {
     [nuevoTurno.horaIngreso, nuevoTurno.horaEgreso]
   );
 
+  const conflictoTurno = useMemo(
+    () => buscarSuperposicionTurno(nuevoTurno, turnos, editandoTurnoId),
+    [nuevoTurno, turnos, editandoTurnoId]
+  );
+
   const abrirModalCargaEnFecha = (fechaCustom = hoyStr) => {
     const objActual = objetivos.find((o) => o.id === nuevoTurno.objetivoId) || objetivos[0];
     setEditandoTurnoId(null);
@@ -201,6 +207,12 @@ export default function App() {
 
   const guardarTurno = (e) => {
     e.preventDefault();
+    if (conflictoTurno) {
+      alert(
+        `Ese horario se superpone con otro turno ya cargado (${conflictoTurno.fecha} · ${conflictoTurno.horaIngreso} a ${conflictoTurno.horaEgreso}).`
+      );
+      return;
+    }
     const objSeleccionado = objetivos.find((o) => o.id === nuevoTurno.objetivoId);
     const datosBase = {
       ...nuevoTurno,
@@ -949,6 +961,14 @@ export default function App() {
               </p>
             )}
 
+            {conflictoTurno && (
+              <p className="text-[11px] text-red-300 bg-red-500/15 border border-red-500/40 rounded-lg px-2.5 py-2">
+                Horario superpuesto con otro turno ya cargado el{' '}
+                <strong>{conflictoTurno.fecha}</strong> ({conflictoTurno.horaIngreso} a{' '}
+                {conflictoTurno.horaEgreso} · {conflictoTurno.objetivoNombre}). Cambiá el horario o editá el turno existente.
+              </p>
+            )}
+
             <label className="flex items-center gap-2 text-xs text-slate-300">
               <input
                 type="checkbox"
@@ -967,7 +987,11 @@ export default function App() {
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs"
             />
 
-            <button type="submit" className="w-full bg-sky-400 text-slate-950 font-bold py-3 rounded-xl text-sm">
+            <button
+              type="submit"
+              disabled={Boolean(conflictoTurno)}
+              className="w-full bg-sky-400 hover:bg-sky-300 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-slate-950 font-bold py-3 rounded-xl text-sm transition"
+            >
               {editandoTurnoId ? 'Guardar Cambios' : 'Guardar Jornada'}
             </button>
           </form>

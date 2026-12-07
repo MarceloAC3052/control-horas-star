@@ -192,3 +192,33 @@ export function calcularResumenPeriodo(turnosDelPeriodo, metaHoras, tarifa) {
     }
   };
 }
+
+function obtenerRangoMinutosTurno(turno) {
+  if (!turno?.fecha || !turno?.horaIngreso || !turno?.horaEgreso) return null;
+  const [anio, mes, dia] = turno.fecha.split('-').map(Number);
+  const [hIn, mIn] = turno.horaIngreso.split(':').map(Number);
+  const [hOut, mOut] = turno.horaEgreso.split(':').map(Number);
+  if ([anio, mes, dia, hIn, mIn, hOut, mOut].some(Number.isNaN)) return null;
+
+  const baseMin = Math.floor(Date.UTC(anio, mes - 1, dia) / 60000);
+  const inicioRel = hIn * 60 + mIn;
+  let finRel = hOut * 60 + mOut;
+  if (finRel <= inicioRel) {
+    finRel += 24 * 60;
+  }
+  return { inicio: baseMin + inicioRel, fin: baseMin + finRel };
+}
+
+export function buscarSuperposicionTurno(turnoCandidato, turnosExistentes, excluirId = null) {
+  const rangoNuevo = obtenerRangoMinutosTurno(turnoCandidato);
+  if (!rangoNuevo) return null;
+
+  return (
+    turnosExistentes.find((t) => {
+      if (excluirId && t.id === excluirId) return false;
+      const rangoExistente = obtenerRangoMinutosTurno(t);
+      if (!rangoExistente) return false;
+      return rangoNuevo.inicio < rangoExistente.fin && rangoExistente.inicio < rangoNuevo.fin;
+    }) || null
+  );
+}
