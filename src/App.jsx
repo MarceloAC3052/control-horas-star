@@ -111,18 +111,32 @@ export default function App() {
 
   const objetivosEnPeriodo = useMemo(() => {
     const ids = Array.from(new Set(turnosPeriodo.map((t) => t.objetivoId).filter(Boolean)));
-    return ids.map((id) => objetivos.find((o) => o.id === id) || { id, nombre: turnosPeriodo.find((t) => t.objetivoId === id)?.objetivoNombre || 'Sin especificar', direccion: '' });
+    return ids.map((id) =>
+      objetivos.find((o) => o.id === id) || {
+        id,
+        nombre: turnosPeriodo.find((t) => t.objetivoId === id)?.objetivoNombre || 'Sin especificar',
+        direccion: ''
+      }
+    );
   }, [turnosPeriodo, objetivos]);
 
+  // Si al cambiar de mes el objetivo filtrado ya no tiene turnos, vuelve a 'todos'
+  useEffect(() => {
+    if (objetivoPlanillaId !== 'todos' && !objetivosEnPeriodo.some((o) => String(o.id) === String(objetivoPlanillaId))) {
+      setObjetivoPlanillaId('todos');
+    }
+  }, [objetivosEnPeriodo, objetivoPlanillaId]);
+
+  // Turnos filtrados tanto para la vista de Registro (Calendario/Lista) como para la descarga de Planilla
   const turnosPlanilla = useMemo(() => {
     if (objetivosEnPeriodo.length <= 1 || objetivoPlanillaId === 'todos') return turnosPeriodo;
-    return turnosPeriodo.filter((t) => t.objetivoId === objetivoPlanillaId);
+    return turnosPeriodo.filter((t) => String(t.objetivoId) === String(objetivoPlanillaId));
   }, [turnosPeriodo, objetivosEnPeriodo, objetivoPlanillaId]);
 
   const objetivoPlanilla = useMemo(() => {
     if (objetivosEnPeriodo.length === 1) return objetivosEnPeriodo[0];
     if (objetivoPlanillaId !== 'todos') {
-      return objetivosEnPeriodo.find((o) => o.id === objetivoPlanillaId) || objetivos[0];
+      return objetivosEnPeriodo.find((o) => String(o.id) === String(objetivoPlanillaId)) || objetivos[0];
     }
     return null;
   }, [objetivosEnPeriodo, objetivoPlanillaId, objetivos]);
@@ -583,18 +597,18 @@ export default function App() {
               {vistaRegistro === 'calendario' ? (
                 <CalendarioPeriodo
                   periodo={periodoSeleccionado}
-                  turnos={turnosPeriodo}
+                  turnos={turnosPlanilla}
                   hoyStr={hoyStr}
                   onEditarTurno={iniciarEdicionTurno}
                   onEliminarTurno={eliminarTurno}
                   onCargarEnFecha={(fecha) => abrirModalCargaEnFecha(fecha)}
                 />
-              ) : turnosPeriodo.length === 0 ? (
+              ) : turnosPlanilla.length === 0 ? (
                 <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
-                  No hay registros en este período.
+                  No hay registros para este objetivo en el período.
                 </p>
               ) : (
-                turnosPeriodo.map((t) => (
+                turnosPlanilla.map((t) => (
                   <TarjetaTurno
                     key={t.id}
                     turno={t}
