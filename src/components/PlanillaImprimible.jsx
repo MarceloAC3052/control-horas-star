@@ -151,14 +151,14 @@ export default function PlanillaImprimible({
                 <td className="border border-black">{f.tardeOut}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black font-semibold">
-                  {f.diurnas > 0 ? f.diurnas : ''}
+                  {f.diurnas > 0 ? Number(f.diurnas.toFixed(2)) : ''}
                 </td>
                 <td className="border border-black">{f.nocheIn}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black">{f.nocheOut}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black font-semibold">
-                  {f.nocturnas > 0 ? f.nocturnas : ''}
+                  {f.nocturnas > 0 ? Number(f.nocturnas.toFixed(2)) : ''}
                 </td>
               </tr>
             );

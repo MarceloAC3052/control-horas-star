@@ -3,15 +3,17 @@ import React, { useEffect, useRef, useState } from 'react';
 export default function SelectorMapa({ coordsIniciales, onConfirmar, onCancelar }) {
   const mapaRef = useRef(null);
   const instanciaMapa = useRef(null);
+  const coordsInicialesRef = useRef(coordsIniciales);
   const [puntoTemporal, setPuntoTemporal] = useState(coordsIniciales || '-24.78590, -65.41170');
 
   useEffect(() => {
     if (!window.L || instanciaMapa.current) return;
 
+    const iniciales = coordsInicialesRef.current;
     let lat = -24.7859;
     let lng = -65.4117;
-    if (coordsIniciales && coordsIniciales.includes(',')) {
-      const partes = coordsIniciales.split(',').map((n) => parseFloat(n.trim()));
+    if (iniciales && iniciales.includes(',')) {
+      const partes = iniciales.split(',').map((n) => parseFloat(n.trim()));
       if (!isNaN(partes[0]) && !isNaN(partes[1])) {
         lat = partes[0];
         lng = partes[1];

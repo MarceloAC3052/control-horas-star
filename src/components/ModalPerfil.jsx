@@ -102,7 +102,7 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
             <input
               type="text"
               required
-              placeholder="Ej: Marcelo"
+              placeholder="NOMBRE"
               value={form.nombre}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"
@@ -112,7 +112,7 @@ export default function ModalPerfil({ perfil, esBienvenida = false, onGuardar, o
             <label className="text-slate-400 block mb-1">Apellido</label>
             <input
               type="text"
-              placeholder="Ej: Condori"
+              placeholder="APELLIDO"
               value={form.apellido}
               onChange={(e) => setForm({ ...form, apellido: e.target.value })}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"

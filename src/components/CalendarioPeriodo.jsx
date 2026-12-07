@@ -1,28 +1,36 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Trash2, Plus, Sun, Moon, MapPin, Calendar as CalendarIcon } from 'lucide-react';
-import { generarDiasDelPeriodo } from '../utils/calculosHoras';
+import React, { useState, useMemo } from 'react';
+import { Plus, Calendar as CalendarIcon } from 'lucide-react';
+import { generarDiasDelPeriodo, obtenerFechaLocalISO } from '../utils/calculosHoras';
+import TarjetaTurno from './TarjetaTurno';
 
 const DIAS_SEMANA = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
 const NOMBRES_MES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-export default function CalendarioPeriodo({ periodo, turnos, onEliminarTurno, onCargarEnFecha }) {
+export default function CalendarioPeriodo({
+  periodo,
+  turnos,
+  hoyStr: hoyStrProp,
+  onEditarTurno,
+  onEliminarTurno,
+  onCargarEnFecha
+}) {
   const diasCiclo = useMemo(() => generarDiasDelPeriodo(periodo), [periodo]);
-  const hoyStr = new Date().toISOString().split('T')[0];
+  const [hoyLocal] = useState(() => obtenerFechaLocalISO());
+  const hoyStr = hoyStrProp || hoyLocal;
 
-  // Seleccionar por defecto el día de hoy si pertenece al período, o el último día trabajado, o el día 26
   const [fechaSeleccionada, setFechaSeleccionada] = useState(() => {
     if (diasCiclo.some((d) => d.fecha === hoyStr)) return hoyStr;
     if (turnos.length > 0) return turnos[0].fecha;
     return diasCiclo[0]?.fecha || hoyStr;
   });
 
-  useEffect(() => {
-    if (!diasCiclo.some((d) => d.fecha === fechaSeleccionada)) {
-      if (diasCiclo.some((d) => d.fecha === hoyStr)) setFechaSeleccionada(hoyStr);
-      else if (turnos.length > 0) setFechaSeleccionada(turnos[0].fecha);
-      else setFechaSeleccionada(diasCiclo[0]?.fecha || hoyStr);
-    }
-  }, [periodo.idPeriodo]);
+  // Si cambia el período, deriva automáticamente un día válido dentro del ciclo sin usar setState en useEffect
+  const fechaActiva = useMemo(() => {
+    if (diasCiclo.some((d) => d.fecha === fechaSeleccionada)) return fechaSeleccionada;
+    if (diasCiclo.some((d) => d.fecha === hoyStr)) return hoyStr;
+    if (turnos.length > 0 && diasCiclo.some((d) => d.fecha === turnos[0].fecha)) return turnos[0].fecha;
+    return diasCiclo[0]?.fecha || hoyStr;
+  }, [diasCiclo, fechaSeleccionada, hoyStr, turnos]);
 
   // Celdas vacías iniciales para alinear el día 26 con su día real de la semana (Lunes = 0 ... Domingo = 6)
   const offsetInicial = useMemo(() => {
@@ -32,11 +40,11 @@ export default function CalendarioPeriodo({ periodo, turnos, onEliminarTurno, on
   }, [diasCiclo]);
 
   const turnosDelDiaSeleccionado = useMemo(
-    () => turnos.filter((t) => t.fecha === fechaSeleccionada),
-    [turnos, fechaSeleccionada]
+    () => turnos.filter((t) => t.fecha === fechaActiva),
+    [turnos, fechaActiva]
   );
 
-  const infoDiaSeleccionado = diasCiclo.find((d) => d.fecha === fechaSeleccionada);
+  const infoDiaSeleccionado = diasCiclo.find((d) => d.fecha === fechaActiva);
 
   return (
     <div className="space-y-3">
@@ -58,7 +66,7 @@ export default function CalendarioPeriodo({ periodo, turnos, onEliminarTurno, on
             const trabajado = turnosDia.length > 0;
             const tieneFranco = turnosDia.some((t) => t.esFrancoOFeriado);
             const esHoy = item.fecha === hoyStr;
-            const seleccionado = item.fecha === fechaSeleccionada;
+            const seleccionado = item.fecha === fechaActiva;
 
             let estiloBase = 'bg-slate-900/70 text-slate-300 border-slate-800';
             if (trabajado && tieneFranco) {
@@ -116,20 +124,20 @@ export default function CalendarioPeriodo({ periodo, turnos, onEliminarTurno, on
         </div>
       </div>
 
-      {/* PLACEHOLDER / TARJETA DE DETALLES DEL DÍA SELECCIONADO */}
+      {/* TARJETA DE DETALLES DEL DÍA SELECCIONADO */}
       <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
         <div className="flex justify-between items-center border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <CalendarIcon className="w-4 h-4 text-sky-400" />
             <span className="text-sm font-bold text-slate-100">
               {infoDiaSeleccionado
-                ? `${infoDiaSeleccionado.dia} de ${NOMBRES_MES_CORTO[infoDiaSeleccionado.mes - 1]} (${fechaSeleccionada})`
-                : fechaSeleccionada}
+                ? `${infoDiaSeleccionado.dia} de ${NOMBRES_MES_CORTO[infoDiaSeleccionado.mes - 1]} (${fechaActiva})`
+                : fechaActiva}
             </span>
           </div>
           <button
             type="button"
-            onClick={() => onCargarEnFecha(fechaSeleccionada)}
+            onClick={() => onCargarEnFecha(fechaActiva)}
             className="text-xs bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium"
           >
             <Plus className="w-3.5 h-3.5" /> Cargar
@@ -143,54 +151,12 @@ export default function CalendarioPeriodo({ periodo, turnos, onEliminarTurno, on
         ) : (
           <div className="space-y-2.5">
             {turnosDelDiaSeleccionado.map((t) => (
-              <div
+              <TarjetaTurno
                 key={t.id}
-                className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-2"
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-slate-100">{t.objetivoNombre}</h4>
-                      {t.esFrancoOFeriado && (
-                        <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-semibold">
-                          100% Franco/Fer
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-sky-400 font-medium mt-0.5">
-                      {t.horaIngreso} a {t.horaEgreso} ({t.totalHoras} hs)
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onEliminarTurno(t.id)}
-                    className="text-slate-500 hover:text-red-400 p-1"
-                    title="Eliminar jornada"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 pt-1.5 border-t border-slate-800/80">
-                  <span className="flex items-center gap-1">
-                    <Sun className="w-3.5 h-3.5 text-amber-400" /> Diurnas: <strong>{t.horasDiurnas}h</strong>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Moon className="w-3.5 h-3.5 text-indigo-400" /> Nocturnas: <strong>{t.horasNocturnas}h</strong>
-                  </span>
-                  {t.gpsCapturado && (
-                    <span className="flex items-center gap-1 text-emerald-400">
-                      <MapPin className="w-3.5 h-3.5" /> {t.gpsCapturado}
-                    </span>
-                  )}
-                </div>
-
-                {t.observaciones && (
-                  <p className="text-xs text-slate-400 italic bg-slate-950/50 p-2 rounded-lg">
-                    "{t.observaciones}"
-                  </p>
-                )}
-              </div>
+                turno={t}
+                onEditar={onEditarTurno}
+                onEliminar={onEliminarTurno}
+              />
             ))}
           </div>
         )}

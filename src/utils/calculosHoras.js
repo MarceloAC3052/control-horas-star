@@ -1,7 +1,20 @@
 // src/utils/calculosHoras.js
 
+export function obtenerFechaLocalISO(fecha = new Date()) {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
 export function obtenerPeriodoContable(fechaStr) {
+  if (!fechaStr || typeof fechaStr !== 'string' || !fechaStr.includes('-')) {
+    return obtenerPeriodoContable(obtenerFechaLocalISO());
+  }
   const [anio, mes, dia] = fechaStr.split('-').map(Number);
+  if (!anio || !mes || !dia) {
+    return obtenerPeriodoContable(obtenerFechaLocalISO());
+  }
 
   let inicioMes = mes;
   let inicioAnio = anio;
@@ -96,8 +109,14 @@ export function generarDiasDelPeriodo(periodo) {
 }
 
 export function desglosarTurno(horaIngreso, horaEgreso) {
+  if (!horaIngreso || !horaEgreso || !horaIngreso.includes(':') || !horaEgreso.includes(':')) {
+    return { horasDiurnas: 0, horasNocturnas: 0, totalHoras: 0 };
+  }
   const [hIn, mIn] = horaIngreso.split(':').map(Number);
   const [hOut, mOut] = horaEgreso.split(':').map(Number);
+  if (Number.isNaN(hIn) || Number.isNaN(mIn) || Number.isNaN(hOut) || Number.isNaN(mOut)) {
+    return { horasDiurnas: 0, horasNocturnas: 0, totalHoras: 0 };
+  }
 
   let inicioMin = hIn * 60 + mIn;
   let finMin = hOut * 60 + mOut;

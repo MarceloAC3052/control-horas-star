@@ -5,6 +5,7 @@ import {
   Upload, Pencil, User, List, CalendarDays
 } from 'lucide-react';
 import {
+  obtenerFechaLocalISO,
   obtenerPeriodoContable,
   moverPeriodo,
   desglosarTurno,
@@ -15,6 +16,27 @@ import PlanillaImprimible from './components/PlanillaImprimible';
 import SelectorMapa from './components/SelectorMapa';
 import CalendarioPeriodo from './components/CalendarioPeriodo';
 import ModalPerfil from './components/ModalPerfil';
+import TarjetaTurno from './components/TarjetaTurno';
+
+function leerLocalStorage(clave, fallback, validar) {
+  try {
+    const guardado = localStorage.getItem(clave);
+    if (!guardado) return fallback;
+    const parsed = JSON.parse(guardado);
+    if (validar && !validar(parsed)) return fallback;
+    return parsed;
+  } catch {
+    return fallback;
+  }
+}
+
+function guardarLocalStorage(clave, valor) {
+  try {
+    localStorage.setItem(clave, JSON.stringify(valor));
+  } catch {
+    // Evita caída si se llena la cuota de almacenamiento
+  }
+}
 
 const TARIFA_INICIAL = {
   valorHoraBasica: 2200
@@ -40,36 +62,34 @@ export default function App() {
   const [pestana, setPestana] = useState('inicio');
   const [vistaRegistro, setVistaRegistro] = useState('calendario'); // 'calendario' | 'lista'
   const [modalCarga, setModalCarga] = useState(false);
+  const [editandoTurnoId, setEditandoTurnoId] = useState(null);
   const [modalPerfilAbierto, setModalPerfilAbierto] = useState(false);
   const [mapaAbiertoPara, setMapaAbiertoPara] = useState(null); // 'turno' | 'objetivo' | null
   const [generandoPDF, setGenerandoPDF] = useState(false);
+  const [objetivoPlanillaId, setObjetivoPlanillaId] = useState('todos');
 
-  const [perfil, setPerfil] = useState(() => {
-    const guardado = localStorage.getItem('star_perfil');
-    return guardado ? JSON.parse(guardado) : PERFIL_INICIAL;
-  });
+  const [perfil, setPerfil] = useState(() =>
+    leerLocalStorage('star_perfil', PERFIL_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
+  );
 
-  const [turnos, setTurnos] = useState(() => {
-    const guardados = localStorage.getItem('star_turnos');
-    return guardados ? JSON.parse(guardados) : [];
-  });
+  const [turnos, setTurnos] = useState(() =>
+    leerLocalStorage('star_turnos', [], Array.isArray)
+  );
 
-  const [objetivos, setObjetivos] = useState(() => {
-    const guardados = localStorage.getItem('star_objetivos');
-    return guardados ? JSON.parse(guardados) : OBJETIVOS_INICIALES;
-  });
+  const [objetivos, setObjetivos] = useState(() =>
+    leerLocalStorage('star_objetivos', OBJETIVOS_INICIALES, Array.isArray)
+  );
 
-  const [tarifa, setTarifa] = useState(() => {
-    const guardada = localStorage.getItem('star_tarifa');
-    return guardada ? JSON.parse(guardada) : TARIFA_INICIAL;
-  });
+  const [tarifa, setTarifa] = useState(() =>
+    leerLocalStorage('star_tarifa', TARIFA_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
+  );
 
-  useEffect(() => localStorage.setItem('star_perfil', JSON.stringify(perfil)), [perfil]);
-  useEffect(() => localStorage.setItem('star_turnos', JSON.stringify(turnos)), [turnos]);
-  useEffect(() => localStorage.setItem('star_objetivos', JSON.stringify(objetivos)), [objetivos]);
-  useEffect(() => localStorage.setItem('star_tarifa', JSON.stringify(tarifa)), [tarifa]);
+  useEffect(() => guardarLocalStorage('star_perfil', perfil), [perfil]);
+  useEffect(() => guardarLocalStorage('star_turnos', turnos), [turnos]);
+  useEffect(() => guardarLocalStorage('star_objetivos', objetivos), [objetivos]);
+  useEffect(() => guardarLocalStorage('star_tarifa', tarifa), [tarifa]);
 
-  const hoyStr = new Date().toISOString().split('T')[0];
+  const [hoyStr] = useState(() => obtenerFechaLocalISO());
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(() => obtenerPeriodoContable(hoyStr));
 
   const infoCierre = useMemo(() => obtenerDiasParaCierre(periodoSeleccionado), [periodoSeleccionado]);
@@ -85,6 +105,29 @@ export default function App() {
   const resumen = useMemo(
     () => calcularResumenPeriodo(turnosPeriodo, periodoSeleccionado.metaHoras, tarifa),
     [turnosPeriodo, periodoSeleccionado, tarifa]
+  );
+
+  const objetivosEnPeriodo = useMemo(() => {
+    const ids = Array.from(new Set(turnosPeriodo.map((t) => t.objetivoId).filter(Boolean)));
+    return ids.map((id) => objetivos.find((o) => o.id === id) || { id, nombre: turnosPeriodo.find((t) => t.objetivoId === id)?.objetivoNombre || 'Sin especificar', direccion: '' });
+  }, [turnosPeriodo, objetivos]);
+
+  const turnosPlanilla = useMemo(() => {
+    if (objetivosEnPeriodo.length <= 1 || objetivoPlanillaId === 'todos') return turnosPeriodo;
+    return turnosPeriodo.filter((t) => t.objetivoId === objetivoPlanillaId);
+  }, [turnosPeriodo, objetivosEnPeriodo, objetivoPlanillaId]);
+
+  const objetivoPlanilla = useMemo(() => {
+    if (objetivosEnPeriodo.length === 1) return objetivosEnPeriodo[0];
+    if (objetivoPlanillaId !== 'todos') {
+      return objetivosEnPeriodo.find((o) => o.id === objetivoPlanillaId) || objetivos[0];
+    }
+    return null;
+  }, [objetivosEnPeriodo, objetivoPlanillaId, objetivos]);
+
+  const resumenPlanilla = useMemo(
+    () => calcularResumenPeriodo(turnosPlanilla, periodoSeleccionado.metaHoras, tarifa),
+    [turnosPlanilla, periodoSeleccionado, tarifa]
   );
 
   const [nuevoTurno, setNuevoTurno] = useState({
@@ -104,12 +147,31 @@ export default function App() {
 
   const abrirModalCargaEnFecha = (fechaCustom = hoyStr) => {
     const objActual = objetivos.find((o) => o.id === nuevoTurno.objetivoId) || objetivos[0];
+    setEditandoTurnoId(null);
     setNuevoTurno((prev) => ({
       ...prev,
       fecha: fechaCustom,
       objetivoId: objActual?.id || '',
+      horaIngreso: '06:00',
+      horaEgreso: '14:00',
+      esFrancoOFeriado: false,
+      observaciones: '',
       gpsCapturado: objActual?.coords || ''
     }));
+    setModalCarga(true);
+  };
+
+  const iniciarEdicionTurno = (turno) => {
+    setEditandoTurnoId(turno.id);
+    setNuevoTurno({
+      fecha: turno.fecha,
+      objetivoId: turno.objetivoId || objetivos[0]?.id || '',
+      horaIngreso: turno.horaIngreso,
+      horaEgreso: turno.horaEgreso,
+      esFrancoOFeriado: Boolean(turno.esFrancoOFeriado),
+      observaciones: turno.observaciones || '',
+      gpsCapturado: turno.gpsCapturado || ''
+    });
     setModalCarga(true);
   };
 
@@ -140,14 +202,25 @@ export default function App() {
   const guardarTurno = (e) => {
     e.preventDefault();
     const objSeleccionado = objetivos.find((o) => o.id === nuevoTurno.objetivoId);
-    const registro = {
-      id: Date.now().toString(),
+    const datosBase = {
       ...nuevoTurno,
       objetivoNombre: objSeleccionado ? objSeleccionado.nombre : 'Sin especificar',
       objetivoDireccion: objSeleccionado ? objSeleccionado.direccion : '',
       ...vistaPreviaTurno
     };
-    setTurnos([registro, ...turnos]);
+
+    if (editandoTurnoId) {
+      setTurnos((prev) =>
+        prev.map((t) => (t.id === editandoTurnoId ? { ...t, ...datosBase } : t))
+      );
+      setEditandoTurnoId(null);
+    } else {
+      const registro = {
+        id: Date.now().toString(),
+        ...datosBase
+      };
+      setTurnos((prev) => [registro, ...prev]);
+    }
     setPeriodoSeleccionado(obtenerPeriodoContable(nuevoTurno.fecha));
     setModalCarga(false);
   };
@@ -264,13 +337,22 @@ export default function App() {
     reader.onload = (ev) => {
       try {
         const parsed = JSON.parse(ev.target.result);
-        if (parsed.perfil) setPerfil(parsed.perfil);
-        if (parsed.turnos) setTurnos(parsed.turnos);
-        if (parsed.objetivos) setObjetivos(parsed.objetivos);
-        if (parsed.tarifa) setTarifa(parsed.tarifa);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Formato inválido');
+        }
+        if (parsed.perfil && typeof parsed.perfil === 'object' && !Array.isArray(parsed.perfil)) {
+          setPerfil(parsed.perfil);
+        }
+        if (Array.isArray(parsed.turnos)) setTurnos(parsed.turnos);
+        if (Array.isArray(parsed.objetivos)) setObjetivos(parsed.objetivos);
+        if (parsed.tarifa && typeof parsed.tarifa === 'object' && !Array.isArray(parsed.tarifa)) {
+          setTarifa(parsed.tarifa);
+        }
         alert('Copia restaurada correctamente.');
       } catch {
         alert('El archivo seleccionado no es válido.');
+      } finally {
+        e.target.value = '';
       }
     };
     reader.readAsText(file);
@@ -280,9 +362,9 @@ export default function App() {
   const nombreCompleto = `${perfil.nombre || ''} ${perfil.apellido || ''}`.trim();
 
   return (
-    <div className="min-h-screen bg-[#0B1320] text-slate-100 pb-24 font-sans max-w-md mx-auto border-x border-slate-800">
+    <div className="min-h-screen bg-[#0B1320] text-slate-100 pb-24 font-sans max-w-md mx-auto border-x border-slate-800 print:max-w-none print:border-0 print:pb-0 print:bg-white print:text-black">
       {/* HEADER CON FOTO MINI + NOMBRE Y SELECTOR DE PERÍODO */}
-      <header className="p-4 pt-6 flex justify-between items-center border-b border-slate-800/80 gap-2">
+      <header className="p-4 pt-6 flex justify-between items-center border-b border-slate-800/80 gap-2 print:hidden">
         <button
           type="button"
           onClick={() => setModalPerfilAbierto(true)}
@@ -440,19 +522,19 @@ export default function App() {
         {pestana === 'registro' && (
           <div className="space-y-3">
             {/* CONTENEDOR FUERA DE PANTALLA PARA GENERAR EL PDF EN IOS */}
-            <div className="fixed -left-[9999px] top-0">
+            <div className="fixed -left-[9999px] top-0 print:static print:left-0">
               <PlanillaImprimible
                 periodo={periodoSeleccionado}
-                turnos={turnosPeriodo}
-                objetivo={objetivos.find((o) => o.id === turnosPeriodo[0]?.objetivoId) || objetivos[0]}
-                resumen={resumen}
+                turnos={turnosPlanilla}
+                objetivo={objetivoPlanilla}
+                resumen={resumenPlanilla}
                 operario={nombreCompleto}
                 legajo={perfil.legajo}
                 modoExportacion={true}
               />
             </div>
 
-            <div className="flex justify-between items-center gap-2">
+            <div className="flex justify-between items-center gap-2 print:hidden">
               <h2 className="text-base font-bold text-left truncate">
                 Planilla {periodoSeleccionado.etiqueta}
               </h2>
@@ -481,39 +563,48 @@ export default function App() {
               </div>
             </div>
 
-            {vistaRegistro === 'calendario' ? (
-              <CalendarioPeriodo
-                periodo={periodoSeleccionado}
-                turnos={turnosPeriodo}
-                onEliminarTurno={eliminarTurno}
-                onCargarEnFecha={(fecha) => abrirModalCargaEnFecha(fecha)}
-              />
-            ) : turnosPeriodo.length === 0 ? (
-              <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
-                No hay registros en este período.
-              </p>
-            ) : (
-              turnosPeriodo.map((t) => (
-                <div key={t.id} className="bg-[#131E32] p-3.5 rounded-xl border border-slate-800 space-y-1.5 text-left">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="text-xs font-bold text-sky-400">{t.fecha}</span>
-                      <h3 className="text-sm font-semibold">{t.objetivoNombre}</h3>
-                      <p className="text-xs text-slate-400">{t.horaIngreso} a {t.horaEgreso} ({t.totalHoras} hs)</p>
-                    </div>
-                    <button onClick={() => eliminarTurno(t.id)} className="text-slate-500 hover:text-red-400 p-1">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex gap-3 text-[11px] text-slate-300 pt-1 border-t border-slate-800/80">
-                    <span>Diurnas: <strong>{t.horasDiurnas}h</strong></span>
-                    <span>Nocturnas: <strong>{t.horasNocturnas}h</strong></span>
-                    {t.gpsCapturado && <span className="text-emerald-400">GPS: {t.gpsCapturado}</span>}
-                  </div>
-                  {t.observaciones && <p className="text-xs text-slate-400 italic">"{t.observaciones}"</p>}
-                </div>
-              ))
+            {objetivosEnPeriodo.length > 1 && (
+              <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 flex items-center justify-between gap-2 print:hidden">
+                <label className="text-xs text-slate-400 shrink-0">Objetivo del PDF:</label>
+                <select
+                  value={objetivoPlanillaId}
+                  onChange={(e) => setObjetivoPlanillaId(e.target.value)}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 min-w-0 flex-1"
+                >
+                  <option value="todos">Todos los objetivos ({turnosPeriodo.length} turnos)</option>
+                  {objetivosEnPeriodo.map((o) => (
+                    <option key={o.id} value={o.id}>{o.nombre}</option>
+                  ))}
+                </select>
+              </div>
             )}
+
+            <div className="print:hidden space-y-3">
+              {vistaRegistro === 'calendario' ? (
+                <CalendarioPeriodo
+                  periodo={periodoSeleccionado}
+                  turnos={turnosPeriodo}
+                  hoyStr={hoyStr}
+                  onEditarTurno={iniciarEdicionTurno}
+                  onEliminarTurno={eliminarTurno}
+                  onCargarEnFecha={(fecha) => abrirModalCargaEnFecha(fecha)}
+                />
+              ) : turnosPeriodo.length === 0 ? (
+                <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
+                  No hay registros en este período.
+                </p>
+              ) : (
+                turnosPeriodo.map((t) => (
+                  <TarjetaTurno
+                    key={t.id}
+                    turno={t}
+                    mostrarFecha={true}
+                    onEditar={iniciarEdicionTurno}
+                    onEliminar={eliminarTurno}
+                  />
+                ))
+              )}
+            </div>
           </div>
         )}
 
@@ -714,13 +805,20 @@ export default function App() {
         )}
       </main>
 
-      {/* MODAL CARGAR JORNADA */}
+      {/* MODAL CARGAR / EDITAR JORNADA */}
       {modalCarga && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-3">
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-3 print:hidden">
           <form onSubmit={guardarTurno} className="bg-[#131E32] w-full max-w-md rounded-2xl p-4 border border-slate-700 space-y-3 text-left">
             <div className="flex justify-between items-center">
-              <h2 className="font-bold text-base">Cargar Jornada</h2>
-              <button type="button" onClick={() => setModalCarga(false)} className="text-slate-400 text-sm">
+              <h2 className="font-bold text-base">{editandoTurnoId ? 'Editar Jornada' : 'Cargar Jornada'}</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalCarga(false);
+                  setEditandoTurnoId(null);
+                }}
+                className="text-slate-400 text-sm"
+              >
                 Cerrar
               </button>
             </div>
@@ -845,6 +943,12 @@ export default function App() {
               </div>
             </div>
 
+            {nuevoTurno.horaIngreso === nuevoTurno.horaEgreso && (
+              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                Ingreso y egreso coinciden: se registrará una guardia de 24 hs.
+              </p>
+            )}
+
             <label className="flex items-center gap-2 text-xs text-slate-300">
               <input
                 type="checkbox"
@@ -864,7 +968,7 @@ export default function App() {
             />
 
             <button type="submit" className="w-full bg-sky-400 text-slate-950 font-bold py-3 rounded-xl text-sm">
-              Guardar Jornada
+              {editandoTurnoId ? 'Guardar Cambios' : 'Guardar Jornada'}
             </button>
           </form>
         </div>
@@ -900,7 +1004,7 @@ export default function App() {
       )}
 
       {/* BARRA DE NAVEGACIÓN INFERIOR */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-[#0F172A] border-t border-slate-800 flex justify-around py-2.5">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-[#0F172A] border-t border-slate-800 flex justify-around py-2.5 print:hidden">
         {[
           { id: 'inicio', label: 'Inicio', icon: Home },
           { id: 'registro', label: 'Registro', icon: Calendar },
