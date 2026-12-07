@@ -1,8 +1,16 @@
 {
-  "name": "Control de Vigilancia STAR",
+  "name": "Control de Horas y Turnos",
   "short_name": "Horas STAR",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B1320",
-  "theme_color": "#0B1320"
+  "theme_color": "#0B1320",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
