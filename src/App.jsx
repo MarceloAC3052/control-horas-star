@@ -1,23 +1,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, Calendar, MapPin, DollarSign, Plus, Sun, Moon,
-  Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight, Upload, Map
+  Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight,
+  Upload, Pencil, User, List, CalendarDays
 } from 'lucide-react';
 import {
   obtenerPeriodoContable,
   moverPeriodo,
   desglosarTurno,
-  calcularResumenPeriodo
+  calcularResumenPeriodo,
+  obtenerDiasParaCierre
 } from './utils/calculosHoras';
 import PlanillaImprimible from './components/PlanillaImprimible';
 import SelectorMapa from './components/SelectorMapa';
+import CalendarioPeriodo from './components/CalendarioPeriodo';
+import ModalPerfil from './components/ModalPerfil';
 
 const TARIFA_INICIAL = {
-  valorHoraBasica: 2200,
-  porcentajeNocturnidad: 20,
-  adicionalesFijos: 70350,
-  noRemunerativos: 0,
-  porcentajeDescuentos: 17
+  valorHoraBasica: 2200
 };
 
 const OBJETIVOS_INICIALES = [
@@ -25,10 +25,29 @@ const OBJETIVOS_INICIALES = [
   { id: '2', nombre: 'Edificio Central', direccion: 'Belgrano 650, Salta', coords: '-24.7891, -65.4105' }
 ];
 
+const PERFIL_INICIAL = {
+  nombre: '',
+  apellido: '',
+  legajo: '',
+  fechaIngreso: '',
+  dni: '',
+  celular: '',
+  foto: '',
+  configurado: false
+};
+
 export default function App() {
   const [pestana, setPestana] = useState('inicio');
+  const [vistaRegistro, setVistaRegistro] = useState('calendario'); // 'calendario' | 'lista'
   const [modalCarga, setModalCarga] = useState(false);
+  const [modalPerfilAbierto, setModalPerfilAbierto] = useState(false);
   const [mapaAbiertoPara, setMapaAbiertoPara] = useState(null); // 'turno' | 'objetivo' | null
+  const [generandoPDF, setGenerandoPDF] = useState(false);
+
+  const [perfil, setPerfil] = useState(() => {
+    const guardado = localStorage.getItem('star_perfil');
+    return guardado ? JSON.parse(guardado) : PERFIL_INICIAL;
+  });
 
   const [turnos, setTurnos] = useState(() => {
     const guardados = localStorage.getItem('star_turnos');
@@ -45,12 +64,15 @@ export default function App() {
     return guardada ? JSON.parse(guardada) : TARIFA_INICIAL;
   });
 
+  useEffect(() => localStorage.setItem('star_perfil', JSON.stringify(perfil)), [perfil]);
   useEffect(() => localStorage.setItem('star_turnos', JSON.stringify(turnos)), [turnos]);
   useEffect(() => localStorage.setItem('star_objetivos', JSON.stringify(objetivos)), [objetivos]);
   useEffect(() => localStorage.setItem('star_tarifa', JSON.stringify(tarifa)), [tarifa]);
 
   const hoyStr = new Date().toISOString().split('T')[0];
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(() => obtenerPeriodoContable(hoyStr));
+
+  const infoCierre = useMemo(() => obtenerDiasParaCierre(periodoSeleccionado), [periodoSeleccionado]);
 
   const turnosPeriodo = useMemo(
     () =>
@@ -60,22 +82,10 @@ export default function App() {
     [turnos, periodoSeleccionado]
   );
 
-  const resumen = useMemo(() => {
-    const base = calcularResumenPeriodo(turnosPeriodo, periodoSeleccionado.metaHoras, tarifa);
-    if (turnosPeriodo.length === 0) {
-      return {
-        ...base,
-        desglosePlata: {
-          montoBasico: 0,
-          montoNocturnidad: 0,
-          montoExtras50: 0,
-          montoExtras100: 0,
-          netoEstimado: 0
-        }
-      };
-    }
-    return base;
-  }, [turnosPeriodo, periodoSeleccionado, tarifa]);
+  const resumen = useMemo(
+    () => calcularResumenPeriodo(turnosPeriodo, periodoSeleccionado.metaHoras, tarifa),
+    [turnosPeriodo, periodoSeleccionado, tarifa]
+  );
 
   const [nuevoTurno, setNuevoTurno] = useState({
     fecha: hoyStr,
@@ -91,6 +101,17 @@ export default function App() {
     () => desglosarTurno(nuevoTurno.horaIngreso, nuevoTurno.horaEgreso),
     [nuevoTurno.horaIngreso, nuevoTurno.horaEgreso]
   );
+
+  const abrirModalCargaEnFecha = (fechaCustom = hoyStr) => {
+    const objActual = objetivos.find((o) => o.id === nuevoTurno.objetivoId) || objetivos[0];
+    setNuevoTurno((prev) => ({
+      ...prev,
+      fecha: fechaCustom,
+      objetivoId: objActual?.id || '',
+      gpsCapturado: objActual?.coords || ''
+    }));
+    setModalCarga(true);
+  };
 
   const aplicarTurnoRapido = (ingreso, egreso) => {
     setNuevoTurno((prev) => ({ ...prev, horaIngreso: ingreso, horaEgreso: egreso }));
@@ -137,29 +158,56 @@ export default function App() {
     }
   };
 
-  // Gestión de objetivos
-  const [nuevoObj, setNuevoObj] = useState({ nombre: '', direccion: '', coords: '' });
+  // Gestión y edición de objetivos
+  const [formObj, setFormObj] = useState({ nombre: '', direccion: '', coords: '' });
+  const [editandoObjId, setEditandoObjId] = useState(null);
 
-  const agregarObjetivo = (e) => {
+  const guardarObjetivo = (e) => {
     e.preventDefault();
-    if (!nuevoObj.nombre) return;
-    const nuevo = { id: Date.now().toString(), ...nuevoObj };
-    const actualizados = [...objetivos, nuevo];
-    setObjetivos(actualizados);
-    if (!nuevoTurno.objetivoId) {
-      setNuevoTurno((prev) => ({
-        ...prev,
-        objetivoId: nuevo.id,
-        gpsCapturado: nuevo.coords || prev.gpsCapturado
-      }));
+    if (!formObj.nombre.trim()) return;
+
+    if (editandoObjId) {
+      setObjetivos((prev) =>
+        prev.map((o) => (o.id === editandoObjId ? { ...o, ...formObj, nombre: formObj.nombre.trim() } : o))
+      );
+      setTurnos((prev) =>
+        prev.map((t) =>
+          t.objetivoId === editandoObjId
+            ? { ...t, objetivoNombre: formObj.nombre.trim(), objetivoDireccion: formObj.direccion }
+            : t
+        )
+      );
+      setEditandoObjId(null);
+    } else {
+      const nuevo = { id: Date.now().toString(), ...formObj, nombre: formObj.nombre.trim() };
+      setObjetivos((prev) => [...prev, nuevo]);
+      if (!nuevoTurno.objetivoId) {
+        setNuevoTurno((prev) => ({
+          ...prev,
+          objetivoId: nuevo.id,
+          gpsCapturado: nuevo.coords || prev.gpsCapturado
+        }));
+      }
     }
-    setNuevoObj({ nombre: '', direccion: '', coords: '' });
+    setFormObj({ nombre: '', direccion: '', coords: '' });
+  };
+
+  const iniciarEdicionObjetivo = (obj) => {
+    setEditandoObjId(obj.id);
+    setFormObj({ nombre: obj.nombre, direccion: obj.direccion || '', coords: obj.coords || '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelarEdicionObjetivo = () => {
+    setEditandoObjId(null);
+    setFormObj({ nombre: '', direccion: '', coords: '' });
   };
 
   const eliminarObjetivo = (id) => {
     if (confirm('¿Eliminar este objetivo?')) {
       const restantes = objetivos.filter((o) => o.id !== id);
       setObjetivos(restantes);
+      if (editandoObjId === id) cancelarEdicionObjetivo();
       if (nuevoTurno.objetivoId === id) {
         setNuevoTurno((prev) => ({
           ...prev,
@@ -170,9 +218,36 @@ export default function App() {
     }
   };
 
+  // Descarga directa de PDF compatible con iOS PWA
+  const descargarPlanillaPDF = async () => {
+    if (!window.html2pdf) {
+      window.print();
+      return;
+    }
+
+    setGenerandoPDF(true);
+    setTimeout(async () => {
+      try {
+        const elemento = document.getElementById('planilla-star-print');
+        const opciones = {
+          margin: 5,
+          filename: `Planilla-STAR-${periodoSeleccionado.idPeriodo}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+        };
+        await window.html2pdf().set(opciones).from(elemento).save();
+      } catch {
+        alert('No se pudo generar el PDF. Probá exportar el respaldo JSON.');
+      } finally {
+        setGenerandoPDF(false);
+      }
+    }, 150);
+  };
+
   // Respaldo y restauración JSON
   const exportarBackup = () => {
-    const data = JSON.stringify({ turnos, objetivos, tarifa }, null, 2);
+    const data = JSON.stringify({ perfil, turnos, objetivos, tarifa }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -189,6 +264,7 @@ export default function App() {
     reader.onload = (ev) => {
       try {
         const parsed = JSON.parse(ev.target.result);
+        if (parsed.perfil) setPerfil(parsed.perfil);
         if (parsed.turnos) setTurnos(parsed.turnos);
         if (parsed.objetivos) setObjetivos(parsed.objetivos);
         if (parsed.tarifa) setTarifa(parsed.tarifa);
@@ -201,17 +277,34 @@ export default function App() {
   };
 
   const porcentajeProgreso = Math.min(100, Math.round((resumen.horasBasicas / periodoSeleccionado.metaHoras) * 100));
+  const nombreCompleto = `${perfil.nombre || ''} ${perfil.apellido || ''}`.trim();
 
   return (
     <div className="min-h-screen bg-[#0B1320] text-slate-100 pb-24 font-sans max-w-md mx-auto border-x border-slate-800">
-      {/* HEADER CON SELECTOR DE PERÍODO */}
+      {/* HEADER CON FOTO MINI + NOMBRE Y SELECTOR DE PERÍODO */}
       <header className="p-4 pt-6 flex justify-between items-center border-b border-slate-800/80 gap-2">
-        <div className="text-left">
-          <h1 className="text-xl font-bold tracking-tight">Hola, Marcelo</h1>
-          <p className="text-xs text-slate-400">Vigilancia · STAR</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setModalPerfilAbierto(true)}
+          className="flex items-center gap-2.5 text-left group min-w-0"
+          title="Ver y editar mi perfil"
+        >
+          <div className="w-10 h-10 rounded-full bg-slate-800 border border-sky-400/50 overflow-hidden flex items-center justify-center shrink-0">
+            {perfil.foto ? (
+              <img src={perfil.foto} alt="Perfil" className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-5 h-5 text-sky-400" />
+            )}
+          </div>
+          <div className="truncate">
+            <h1 className="text-lg font-bold tracking-tight truncate group-hover:text-sky-300 transition">
+              Hola, {perfil.nombre || 'Vigilador'}
+            </h1>
+            <p className="text-xs text-slate-400">Vigilancia · STAR</p>
+          </div>
+        </button>
 
-        <div className="flex items-center gap-1 bg-sky-500/15 border border-sky-500/30 rounded-full px-1.5 py-1">
+        <div className="flex items-center gap-1 bg-sky-500/15 border border-sky-500/30 rounded-full px-1.5 py-1 shrink-0">
           <button
             onClick={() => setPeriodoSeleccionado((p) => moverPeriodo(p, -1))}
             className="p-1 text-sky-400 hover:bg-sky-500/20 rounded-full"
@@ -236,7 +329,7 @@ export default function App() {
       <main className="p-4 space-y-4">
         {pestana === 'inicio' && (
           <>
-            <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3">
+            <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-slate-300 font-medium">
                   Meta ({periodoSeleccionado.diasCiclo} días): <strong>{periodoSeleccionado.metaHoras} hs</strong>
@@ -253,17 +346,20 @@ export default function App() {
                 />
               </div>
 
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-400">
-                  {resumen.horasFaltantes > 0
-                    ? `Faltan ${resumen.horasFaltantes} hs para completar el básico`
-                    : '¡Básico mensual completado!'}
-                </span>
-                {(resumen.horasExtras50 + resumen.horasExtras100) > 0 && (
-                  <span className="text-amber-400 font-semibold">
-                    +{(resumen.horasExtras50 + resumen.horasExtras100).toFixed(1)} hs extras
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-400">
+                    {resumen.horasFaltantes > 0
+                      ? `Faltan ${resumen.horasFaltantes} hs para completar el básico`
+                      : '¡Básico mensual completado!'}
                   </span>
-                )}
+                  {resumen.tieneExtras && (
+                    <span className="text-amber-400 font-semibold">
+                      +{resumen.totalHorasExtras} hs extras
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">{infoCierre.texto}</p>
               </div>
             </div>
 
@@ -281,24 +377,27 @@ export default function App() {
               <div className="bg-[#131E32] p-3 rounded-xl border border-slate-800 text-center">
                 <Clock className="w-4 h-4 text-amber-400 mx-auto mb-1" />
                 <p className="text-[11px] text-slate-400">Extras</p>
-                <p className="text-base font-bold text-amber-400">
-                  {(resumen.horasExtras50 + resumen.horasExtras100).toFixed(1)} hs
-                </p>
+                <p className="text-base font-bold text-amber-400">{resumen.totalHorasExtras} hs</p>
               </div>
             </div>
 
-            <div className="bg-emerald-950/60 border border-emerald-700/40 p-4 rounded-2xl flex justify-between items-center text-left">
-              <div>
-                <p className="text-xs text-emerald-300 font-medium">Neto estimado a cobrar</p>
-                <p className="text-2xl font-extrabold text-emerald-400">
-                  $ {resumen.desglosePlata.netoEstimado.toLocaleString('es-AR')}
-                </p>
+            {/* SOLO APARECE A COBRAR CUANDO TIENE HORAS EXTRAS */}
+            {resumen.tieneExtras && (
+              <div className="bg-emerald-950/60 border border-emerald-700/40 p-4 rounded-2xl flex justify-between items-center text-left">
+                <div>
+                  <p className="text-xs text-emerald-300 font-medium">
+                    Horas extras a cobrar ({resumen.totalHorasExtras} hs)
+                  </p>
+                  <p className="text-2xl font-extrabold text-emerald-400">
+                    $ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}
+                  </p>
+                </div>
+                <DollarSign className="w-8 h-8 text-emerald-400/80" />
               </div>
-              <DollarSign className="w-8 h-8 text-emerald-400/80" />
-            </div>
+            )}
 
             <button
-              onClick={() => setModalCarga(true)}
+              onClick={() => abrirModalCargaEnFecha(hoyStr)}
               className="w-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition"
             >
               <Plus className="w-5 h-5" /> Fichar Turno / Cargar Jornada
@@ -308,7 +407,7 @@ export default function App() {
               <div className="flex justify-between items-center">
                 <h2 className="text-sm font-semibold text-slate-300">Últimos turnos</h2>
                 <button onClick={() => setPestana('registro')} className="text-xs text-sky-400">
-                  Ver todos
+                  Ver calendario
                 </button>
               </div>
 
@@ -340,25 +439,56 @@ export default function App() {
 
         {pestana === 'registro' && (
           <div className="space-y-3">
-            <PlanillaImprimible
-              periodo={periodoSeleccionado}
-              turnos={turnosPeriodo}
-              objetivo={objetivos.find((o) => o.id === turnosPeriodo[0]?.objetivoId) || objetivos[0]}
-              resumen={resumen}
-              legajo=""
-            />
-
-            <div className="flex justify-between items-center">
-              <h2 className="text-lg font-bold">Planilla {periodoSeleccionado.etiqueta}</h2>
-              <button
-                onClick={() => window.print()}
-                className="text-xs bg-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-sky-400"
-              >
-                <Download className="w-3.5 h-3.5" /> Imprimir / PDF
-              </button>
+            {/* CONTENEDOR FUERA DE PANTALLA PARA GENERAR EL PDF EN IOS */}
+            <div className="fixed -left-[9999px] top-0">
+              <PlanillaImprimible
+                periodo={periodoSeleccionado}
+                turnos={turnosPeriodo}
+                objetivo={objetivos.find((o) => o.id === turnosPeriodo[0]?.objetivoId) || objetivos[0]}
+                resumen={resumen}
+                operario={nombreCompleto}
+                legajo={perfil.legajo}
+                modoExportacion={true}
+              />
             </div>
 
-            {turnosPeriodo.length === 0 ? (
+            <div className="flex justify-between items-center gap-2">
+              <h2 className="text-base font-bold text-left truncate">
+                Planilla {periodoSeleccionado.etiqueta}
+              </h2>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setVistaRegistro((v) => (v === 'calendario' ? 'lista' : 'calendario'))}
+                  className="text-xs bg-slate-800 p-2 rounded-lg text-slate-300 hover:text-sky-400"
+                  title={vistaRegistro === 'calendario' ? 'Ver como lista' : 'Ver como calendario'}
+                >
+                  {vistaRegistro === 'calendario' ? (
+                    <List className="w-4 h-4" />
+                  ) : (
+                    <CalendarDays className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={generandoPDF}
+                  onClick={descargarPlanillaPDF}
+                  className="text-xs bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1 text-sky-300 font-medium disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {generandoPDF ? 'Generando...' : 'Descargar PDF'}
+                </button>
+              </div>
+            </div>
+
+            {vistaRegistro === 'calendario' ? (
+              <CalendarioPeriodo
+                periodo={periodoSeleccionado}
+                turnos={turnosPeriodo}
+                onEliminarTurno={eliminarTurno}
+                onCargarEnFecha={(fecha) => abrirModalCargaEnFecha(fecha)}
+              />
+            ) : turnosPeriodo.length === 0 ? (
               <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
                 No hay registros en este período.
               </p>
@@ -390,31 +520,39 @@ export default function App() {
         {pestana === 'objetivos' && (
           <div className="space-y-4">
             <h2 className="text-lg font-bold text-left">Mis Objetivos / Puestos</h2>
-            <form onSubmit={agregarObjetivo} className="bg-[#131E32] p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <form onSubmit={guardarObjetivo} className="bg-[#131E32] p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+              {editandoObjId && (
+                <div className="flex justify-between items-center text-xs text-amber-300 bg-amber-500/10 px-2.5 py-1.5 rounded-lg border border-amber-500/30">
+                  <span>Editando objetivo seleccionado</span>
+                  <button type="button" onClick={cancelarEdicionObjetivo} className="underline font-semibold">
+                    Cancelar
+                  </button>
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="Nombre del cliente (ej: Tanque 20 de Junio)"
-                value={nuevoObj.nombre}
-                onChange={(e) => setNuevoObj({ ...nuevoObj, nombre: e.target.value })}
+                value={formObj.nombre}
+                onChange={(e) => setFormObj({ ...formObj, nombre: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm"
                 required
               />
               <input
                 type="text"
                 placeholder="Domicilio y localidad"
-                value={nuevoObj.direccion}
-                onChange={(e) => setNuevoObj({ ...nuevoObj, direccion: e.target.value })}
+                value={formObj.direccion}
+                onChange={(e) => setFormObj({ ...formObj, direccion: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm"
               />
               <div className="flex justify-between items-center bg-slate-900 p-2 rounded-lg border border-slate-700 gap-2">
                 <span className="text-xs text-slate-400 truncate">
-                  {nuevoObj.coords ? `Punto: ${nuevoObj.coords}` : 'Sin punto en mapa'}
+                  {formObj.coords ? `Punto: ${formObj.coords}` : 'Sin punto en mapa'}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {nuevoObj.coords && (
+                  {formObj.coords && (
                     <button
                       type="button"
-                      onClick={() => setNuevoObj({ ...nuevoObj, coords: '' })}
+                      onClick={() => setFormObj({ ...formObj, coords: '' })}
                       className="text-xs bg-red-500/20 text-red-400 px-2 py-1 rounded"
                       title="Borrar ubicación"
                     >
@@ -426,12 +564,12 @@ export default function App() {
                     onClick={() => setMapaAbiertoPara('objetivo')}
                     className="text-xs bg-sky-500/20 text-sky-400 px-2.5 py-1 rounded flex items-center gap-1"
                   >
-                     Mapa
+                    Mapa
                   </button>
                 </div>
               </div>
               <button type="submit" className="w-full bg-sky-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">
-                + Guardar Objetivo
+                {editandoObjId ? 'Guardar Cambios del Objetivo' : '+ Guardar Objetivo'}
               </button>
             </form>
 
@@ -439,20 +577,33 @@ export default function App() {
               {objetivos.map((o) => (
                 <div
                   key={o.id}
-                  className="bg-[#131E32] p-3.5 rounded-xl border border-slate-800 flex justify-between items-center"
+                  className={`bg-[#131E32] p-3.5 rounded-xl border flex justify-between items-center gap-2 ${
+                    editandoObjId === o.id ? 'border-amber-400/60' : 'border-slate-800'
+                  }`}
                 >
-                  <div className="text-left">
-                    <h3 className="font-semibold text-sm">{o.nombre}</h3>
-                    <p className="text-xs text-slate-400">{o.direccion}</p>
+                  <div className="text-left min-w-0">
+                    <h3 className="font-semibold text-sm truncate">{o.nombre}</h3>
+                    <p className="text-xs text-slate-400 truncate">{o.direccion}</p>
                     {o.coords && <p className="text-[11px] text-emerald-400 mt-0.5">GPS fijo: {o.coords}</p>}
                   </div>
-                  <button
-                    onClick={() => eliminarObjetivo(o.id)}
-                    className="text-slate-500 hover:text-red-400 p-1.5"
-                    title="Eliminar objetivo"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => iniciarEdicionObjetivo(o)}
+                      className="text-slate-400 hover:text-sky-400 p-1.5"
+                      title="Editar objetivo"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => eliminarObjetivo(o.id)}
+                      className="text-slate-400 hover:text-red-400 p-1.5"
+                      title="Eliminar objetivo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -461,76 +612,91 @@ export default function App() {
 
         {pestana === 'sueldo' && (
           <div className="space-y-4">
-            <h2 className="text-lg font-bold text-left">Liquidación y Parámetros</h2>
+            <h2 className="text-lg font-bold text-left">Horas Extras y Valor Hora</h2>
 
+            {/* RESUMEN DE HORAS DEL CICLO */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-slate-400">Horas Básicas ({resumen.horasBasicas} hs)</span>
-                <span>$ {resumen.desglosePlata.montoBasico.toLocaleString('es-AR')}</span>
+                <span className="text-slate-400">Meta del período</span>
+                <span className="font-semibold">{periodoSeleccionado.metaHoras} hs</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Adic. Nocturnidad ({resumen.totalNocturnas} hs)</span>
-                <span>$ {resumen.desglosePlata.montoNocturnidad.toLocaleString('es-AR')}</span>
+                <span className="text-slate-400">Horas Básicas cumplidas</span>
+                <span>{resumen.horasBasicas} hs</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Extras 50% ({resumen.horasExtras50} hs)</span>
-                <span className="text-amber-400">$ {resumen.desglosePlata.montoExtras50.toLocaleString('es-AR')}</span>
+                <span className="text-slate-400">Horas Diurnas / Nocturnas</span>
+                <span className="text-slate-300">{resumen.totalDiurnas}h / {resumen.totalNocturnas}h</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Franco/Feriado 100% ({resumen.horasExtras100} hs)</span>
-                <span className="text-amber-400">$ {resumen.desglosePlata.montoExtras100.toLocaleString('es-AR')}</span>
-              </div>
-              <div className="flex justify-between border-t border-slate-800 pt-2 font-bold text-base text-emerald-400">
-                <span>Neto Estimado</span>
-                <span>$ {resumen.desglosePlata.netoEstimado.toLocaleString('es-AR')}</span>
-              </div>
+
+              {resumen.tieneExtras ? (
+                <>
+                  <div className="border-t border-slate-800 pt-2 flex justify-between">
+                    <span className="text-slate-400">Extras al 50% ({resumen.horasExtras50} hs)</span>
+                    <span className="text-amber-400 font-semibold">
+                      $ {resumen.desglosePlata.montoExtras50.toLocaleString('es-AR')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Franco/Feriado 100% ({resumen.horasExtras100} hs)</span>
+                    <span className="text-amber-400 font-semibold">
+                      $ {resumen.desglosePlata.montoExtras100.toLocaleString('es-AR')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-800 pt-2 font-bold text-base text-emerald-400">
+                    <span>Total Extras a Cobrar</span>
+                    <span>$ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="border-t border-slate-800 pt-2.5 text-xs text-slate-400 text-left">
+                  Aún no tenés horas extras acumuladas en este período. El monto a cobrar aparecerá cuando superes las {periodoSeleccionado.metaHoras} hs básicas o cargues un franco/feriado al 100%.
+                </div>
+              )}
             </div>
 
+            {/* PRECIO POR HORA EDITABLE */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
-              <h3 className="text-sm font-bold text-sky-400">Editar Valores de Convenio</h3>
-              <div className="grid grid-cols-2 gap-3 text-xs">
+              <h3 className="text-sm font-bold text-sky-400">Valor de la Hora (Editable)</h3>
+              <p className="text-xs text-slate-400">
+                Actualizá el valor base de la hora cuando haya aumento de convenio para calcular tus extras.
+              </p>
+
+              <div>
+                <label className="text-xs text-slate-400 block mb-1">Precio Hora Base ($)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={tarifa.valorHoraBasica === 0 || tarifa.valorHoraBasica === '' ? '' : tarifa.valorHoraBasica}
+                  onChange={(e) => {
+                    const limpio = e.target.value.replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '');
+                    setTarifa({ ...tarifa, valorHoraBasica: limpio === '' ? '' : Number(limpio) });
+                  }}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm font-bold text-sky-300"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 bg-slate-900/90 p-3 rounded-xl border border-slate-800 text-center">
                 <div>
-                  <label className="text-slate-400 block mb-1">Valor Hora Básica ($)</label>
-                  <input
-                    type="number"
-                    value={tarifa.valorHoraBasica}
-                    onChange={(e) => setTarifa({ ...tarifa, valorHoraBasica: Number(e.target.value) })}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2"
-                  />
+                  <p className="text-[11px] text-slate-400">Hora Extra 50%</p>
+                  <p className="text-sm font-bold text-amber-400">
+                    $ {Math.round((Number(tarifa.valorHoraBasica) || 0) * 1.5).toLocaleString('es-AR')}
+                  </p>
                 </div>
                 <div>
-                  <label className="text-slate-400 block mb-1">% Nocturnidad</label>
-                  <input
-                    type="number"
-                    value={tarifa.porcentajeNocturnidad}
-                    onChange={(e) => setTarifa({ ...tarifa, porcentajeNocturnidad: Number(e.target.value) })}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-400 block mb-1">Adicionales Fijos ($)</label>
-                  <input
-                    type="number"
-                    value={tarifa.adicionalesFijos}
-                    onChange={(e) => setTarifa({ ...tarifa, adicionalesFijos: Number(e.target.value) })}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-400 block mb-1">% Descuentos Ley</label>
-                  <input
-                    type="number"
-                    value={tarifa.porcentajeDescuentos}
-                    onChange={(e) => setTarifa({ ...tarifa, porcentajeDescuentos: Number(e.target.value) })}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2"
-                  />
+                  <p className="text-[11px] text-slate-400">Hora Franco/Feriado 100%</p>
+                  <p className="text-sm font-bold text-emerald-400">
+                    $ {Math.round((Number(tarifa.valorHoraBasica) || 0) * 2).toLocaleString('es-AR')}
+                  </p>
                 </div>
               </div>
             </div>
 
+            {/* COPIA DE SEGURIDAD */}
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-left">
               <h3 className="text-sm font-bold text-slate-300">Copia de Seguridad</h3>
-              <p className="text-xs text-slate-400">Guardá tus turnos en un archivo para no perderlos al cambiar de celular.</p>
+              <p className="text-xs text-slate-400">Guardá tus turnos, perfil y objetivos en un archivo para no perderlos.</p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={exportarBackup}
@@ -572,7 +738,7 @@ export default function App() {
               </select>
             </div>
 
-            {/* UBICACIÓN: MAPA MANUAL, GPS ACTUAL O QUITAR */}
+            {/* UBICACIÓN */}
             <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700 space-y-2">
               <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-slate-300 truncate">
@@ -594,7 +760,7 @@ export default function App() {
                   onClick={() => setMapaAbiertoPara('turno')}
                   className="text-xs bg-emerald-500/20 text-emerald-400 py-1.5 px-2 rounded flex items-center justify-center gap-1 font-medium"
                 >
-                   Marcar en mapa
+                  Marcar en mapa
                 </button>
                 <button
                   type="button"
@@ -606,7 +772,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* ATAJOS DE TURNO REALES: 6-14, 14-22, 22-06 */}
+            {/* ATAJOS DE TURNO */}
             <div>
               <label className="text-[11px] text-slate-400 block mb-1">Atajos de turno habitual:</label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -704,15 +870,28 @@ export default function App() {
         </div>
       )}
 
+      {/* PANTALLA DE BIENVENIDA (PRIMER INGRESO) O EDICIÓN DE PERFIL */}
+      {(!perfil.configurado || modalPerfilAbierto) && (
+        <ModalPerfil
+          perfil={perfil}
+          esBienvenida={!perfil.configurado}
+          onGuardar={(datosPerfil) => {
+            setPerfil(datosPerfil);
+            setModalPerfilAbierto(false);
+          }}
+          onCerrar={() => setModalPerfilAbierto(false)}
+        />
+      )}
+
       {/* SELECTOR DE MAPA TÁCTIL */}
       {mapaAbiertoPara && (
         <SelectorMapa
-          coordsIniciales={mapaAbiertoPara === 'turno' ? nuevoTurno.gpsCapturado : nuevoObj.coords}
+          coordsIniciales={mapaAbiertoPara === 'turno' ? nuevoTurno.gpsCapturado : formObj.coords}
           onConfirmar={(coords) => {
             if (mapaAbiertoPara === 'turno') {
               setNuevoTurno((prev) => ({ ...prev, gpsCapturado: coords }));
             } else {
-              setNuevoObj((prev) => ({ ...prev, coords }));
+              setFormObj((prev) => ({ ...prev, coords }));
             }
             setMapaAbiertoPara(null);
           }}

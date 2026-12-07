@@ -5,10 +5,10 @@ export default function PlanillaImprimible({
   turnos,
   objetivo,
   resumen,
-  operario = 'Marcelo Alejandro Condori',
-  legajo = ''
+  operario = '',
+  legajo = '',
+  modoExportacion = false
 }) {
-  // Generar lista ordenada de días del 26 al 25 del período seleccionado
   const diasCiclo = [];
   const totalDiasMesInicio = periodo.diasCiclo;
 
@@ -21,7 +21,6 @@ export default function PlanillaImprimible({
     diasCiclo.push({ dia: d, mes: finMes, anio: finAnio });
   }
 
-  // Buscar turno(s) de cada día y clasificar en Mañana, Tarde o Noche
   const obtenerFilaDia = ({ dia, mes, anio }) => {
     const fechaISO = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
     const turnosDia = turnos.filter((t) => t.fecha === fechaISO);
@@ -54,16 +53,12 @@ export default function PlanillaImprimible({
   };
 
   return (
-    <div id="planilla-star-print" className="hidden print:block bg-white text-black p-2 font-sans text-[9px] leading-tight">
-      <style>{`
-        @media print {
-          @page { size: A4 landscape; margin: 6mm; }
-          body * { visibility: hidden; }
-          #planilla-star-print, #planilla-star-print * { visibility: visible; }
-          #planilla-star-print { position: absolute; left: 0; top: 0; width: 100%; }
-        }
-      `}</style>
-
+    <div
+      id="planilla-star-print"
+      className={`${
+        modoExportacion ? 'block w-[1040px]' : 'hidden print:block w-full'
+      } bg-white text-black p-3 font-sans text-[9px] leading-tight`}
+    >
       {/* ENCABEZADO SUPERIOR */}
       <table className="w-full border-collapse border border-black mb-1">
         <tbody>
@@ -147,26 +142,21 @@ export default function PlanillaImprimible({
                 <td className="border border-black font-bold bg-gray-50">
                   {String(item.dia).padStart(2, '0')}
                 </td>
-                {/* MAÑANA */}
                 <td className="border border-black">{f.mananaIn}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black">{f.mananaOut}</td>
                 <td className="border border-black"></td>
-                {/* TARDE */}
                 <td className="border border-black">{f.tardeIn}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black">{f.tardeOut}</td>
                 <td className="border border-black"></td>
-                {/* TOTAL DIURNAS */}
                 <td className="border border-black font-semibold">
                   {f.diurnas > 0 ? f.diurnas : ''}
                 </td>
-                {/* NOCHE */}
                 <td className="border border-black">{f.nocheIn}</td>
                 <td className="border border-black"></td>
                 <td className="border border-black">{f.nocheOut}</td>
                 <td className="border border-black"></td>
-                {/* TOTAL NOCTURNAS */}
                 <td className="border border-black font-semibold">
                   {f.nocturnas > 0 ? f.nocturnas : ''}
                 </td>
@@ -174,7 +164,6 @@ export default function PlanillaImprimible({
             );
           })}
 
-          {/* FILA TOTALES */}
           <tr className="font-bold bg-gray-100 h-5">
             <td colSpan={9} className="border border-black text-right pr-2">TOTAL</td>
             <td className="border border-black">{resumen.totalDiurnas}</td>

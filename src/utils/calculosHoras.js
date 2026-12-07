@@ -32,6 +32,8 @@ export function construirPeriodoDesdeInicio(inicioAnio, inicioMes) {
     idPeriodo,
     inicioAnio,
     inicioMes,
+    finAnio,
+    finMes,
     etiqueta,
     diasCiclo: diasEnMesInicio,
     metaHoras
@@ -41,6 +43,56 @@ export function construirPeriodoDesdeInicio(inicioAnio, inicioMes) {
 export function moverPeriodo(periodoActual, deltaMeses) {
   const fechaBase = new Date(periodoActual.inicioAnio, periodoActual.inicioMes - 1 + deltaMeses, 1);
   return construirPeriodoDesdeInicio(fechaBase.getFullYear(), fechaBase.getMonth() + 1);
+}
+
+export function obtenerDiasParaCierre(periodo) {
+  const finMes = periodo.finMes || (periodo.inicioMes === 12 ? 1 : periodo.inicioMes + 1);
+  const finAnio = periodo.finAnio || (periodo.inicioMes === 12 ? periodo.inicioAnio + 1 : periodo.inicioAnio);
+
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+
+  const fechaInicio = new Date(periodo.inicioAnio, periodo.inicioMes - 1, 26);
+  const fechaCierre = new Date(finAnio, finMes - 1, 25);
+
+  if (hoy > fechaCierre) {
+    return { estado: 'cerrado', dias: 0, texto: 'Período cerrado' };
+  }
+  if (hoy < fechaInicio) {
+    const diff = Math.ceil((fechaCierre - fechaInicio) / (1000 * 60 * 60 * 24));
+    return { estado: 'futuro', dias: diff, texto: `Faltan ${diff} días para el cierre` };
+  }
+
+  const diffDias = Math.ceil((fechaCierre - hoy) / (1000 * 60 * 60 * 24));
+  if (diffDias === 0) {
+    return { estado: 'hoy', dias: 0, texto: 'Cierra hoy (25)' };
+  }
+  if (diffDias === 1) {
+    return { estado: 'activo', dias: 1, texto: 'Queda 1 día para el cierre' };
+  }
+  return { estado: 'activo', dias: diffDias, texto: `Quedan ${diffDias} días para el cierre` };
+}
+
+export function generarDiasDelPeriodo(periodo) {
+  const finMes = periodo.finMes || (periodo.inicioMes === 12 ? 1 : periodo.inicioMes + 1);
+  const finAnio = periodo.finAnio || (periodo.inicioMes === 12 ? periodo.inicioAnio + 1 : periodo.inicioAnio);
+  const diasMesInicio = new Date(periodo.inicioAnio, periodo.inicioMes, 0).getDate();
+
+  const dias = [];
+
+  for (let d = 26; d <= diasMesInicio; d++) {
+    const fecha = `${periodo.inicioAnio}-${String(periodo.inicioMes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const diaSemana = new Date(periodo.inicioAnio, periodo.inicioMes - 1, d).getDay();
+    dias.push({ fecha, dia: d, mes: periodo.inicioMes, diaSemana });
+  }
+
+  for (let d = 1; d <= 25; d++) {
+    const fecha = `${finAnio}-${String(finMes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const diaSemana = new Date(finAnio, finMes - 1, d).getDay();
+    dias.push({ fecha, dia: d, mes: finMes, diaSemana });
+  }
+
+  return dias;
 }
 
 export function desglosarTurno(horaIngreso, horaEgreso) {
@@ -95,15 +147,13 @@ export function calcularResumenPeriodo(turnosDelPeriodo, metaHoras, tarifa) {
   const horasBasicas = Math.min(horasComunes, metaHoras);
   const horasFaltantes = Math.max(0, Number((metaHoras - horasComunes).toFixed(2)));
   const horasExtras50 = Math.max(0, Number((horasComunes - metaHoras).toFixed(2)));
+  const horasExtras100 = Number(horasFrancoFeriado.toFixed(2));
+  const totalHorasExtras = Number((horasExtras50 + horasExtras100).toFixed(2));
 
-  const montoBasico = horasBasicas * tarifa.valorHoraBasica;
-  const montoNocturnidad = totalNocturnas * (tarifa.valorHoraBasica * (tarifa.porcentajeNocturnidad / 100));
-  const montoExtras50 = horasExtras50 * (tarifa.valorHoraBasica * 1.5);
-  const montoExtras100 = horasFrancoFeriado * (tarifa.valorHoraBasica * 2);
-
-  const subtotalBruto = montoBasico + montoNocturnidad + montoExtras50 + montoExtras100 + tarifa.adicionalesFijos;
-  const descuentos = subtotalBruto * (tarifa.porcentajeDescuentos / 100);
-  const netoEstimado = Math.round(subtotalBruto - descuentos + tarifa.noRemunerativos);
+  const valorHora = Number(tarifa?.valorHoraBasica) || 0;
+  const montoExtras50 = Math.round(horasExtras50 * (valorHora * 1.5));
+  const montoExtras100 = Math.round(horasExtras100 * (valorHora * 2));
+  const totalExtrasACobrar = montoExtras50 + montoExtras100;
 
   return {
     totalDiurnas: Number(totalDiurnas.toFixed(2)),
@@ -112,13 +162,14 @@ export function calcularResumenPeriodo(turnosDelPeriodo, metaHoras, tarifa) {
     horasBasicas,
     horasFaltantes,
     horasExtras50,
-    horasExtras100: Number(horasFrancoFeriado.toFixed(2)),
+    horasExtras100,
+    totalHorasExtras,
+    tieneExtras: totalHorasExtras > 0,
     desglosePlata: {
-      montoBasico: Math.round(montoBasico),
-      montoNocturnidad: Math.round(montoNocturnidad),
-      montoExtras50: Math.round(montoExtras50),
-      montoExtras100: Math.round(montoExtras100),
-      netoEstimado
+      valorHora,
+      montoExtras50,
+      montoExtras100,
+      totalExtrasACobrar
     }
   };
 }
