@@ -70,8 +70,8 @@ export default function App() {
   const [generandoDOCX, setGenerandoDOCX] = useState(false);
   const [objetivoPlanillaId, setObjetivoPlanillaId] = useState('todos');
 
-  // Estados para instalación directa PWA (Chrome, Brave, Samsung, Edge, Safari)
-  const [eventoInstalacion, setEventoInstalacion] = useState(null);
+  // Estados para instalación directa PWA / APK
+  const [eventoInstalacion, setEventoInstalacion] = useState(() => window.__deferredPrompt || null);
   const [appInstalada, setAppInstalada] = useState(() =>
     window.matchMedia('(display-mode: standalone)').matches || Boolean(window.navigator.standalone)
   );
@@ -99,19 +99,17 @@ export default function App() {
   useEffect(() => guardarLocalStorage('star_tarifa', tarifa), [tarifa]);
 
   useEffect(() => {
-    const onBeforeInstall = (e) => {
-      e.preventDefault();
-      setEventoInstalacion(e);
-    };
+    const syncPrompt = () => setEventoInstalacion(window.__deferredPrompt);
     const onAppInstalled = () => {
+      window.__deferredPrompt = null;
       setAppInstalada(true);
       setEventoInstalacion(null);
       setMostrarAyudaInstalar(false);
     };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('pwa-prompt-ready', syncPrompt);
     window.addEventListener('appinstalled', onAppInstalled);
     return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('pwa-prompt-ready', syncPrompt);
       window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
@@ -121,6 +119,7 @@ export default function App() {
       eventoInstalacion.prompt();
       const { outcome } = await eventoInstalacion.userChoice;
       if (outcome === 'accepted') {
+        window.__deferredPrompt = null;
         setEventoInstalacion(null);
       }
       return;
@@ -1064,7 +1063,7 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL DE AYUDA PARA INSTALACIÓN MANUAL (CHROME, BRAVE, SAMSUNG, SAFARI) */}
+      {/* MODAL DE AYUDA / DESCARGA DIRECTA APK PARA ANDROID GO Y OTROS NAVEGADORES */}
       {mostrarAyudaInstalar && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-4 print:hidden">
           <div className="bg-[#131E32] w-full max-w-md rounded-2xl p-4 border border-slate-700 space-y-3 text-left">
@@ -1079,10 +1078,22 @@ export default function App() {
               </button>
             </div>
 
+            <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-2 text-xs text-slate-300">
+              <p className="font-bold text-emerald-400">Android (Instalador directo .APK):</p>
+              <p>Ideal para Redmi A3 / Android Go o si tu navegador no muestra la instalación automática:</p>
+              <a
+                href="/control-horas.apk"
+                download="Control-Horas-STAR.apk"
+                className="block w-full text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2.5 rounded-lg transition"
+              >
+                Descargar App para Android (.APK)
+              </a>
+            </div>
+
             <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1.5 text-xs text-slate-300">
-              <p className="font-bold text-emerald-400">En Android (Chrome, Brave o Samsung):</p>
+              <p className="font-bold text-slate-200">Desde el navegador (Chrome, Brave o Samsung):</p>
               <p>1. Si abriste el link desde WhatsApp, tocá los <strong>3 puntos (⋮)</strong> y elegí <strong>"Abrir en Chrome"</strong> o <strong>"Abrir en Brave"</strong>.</p>
-              <p>2. En el navegador, tocá los <strong>3 puntos (⋮)</strong> (arriba en Chrome, abajo a la derecha en Brave) → <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong> (también figura dentro de <strong>Compartir...</strong>).</p>
+              <p>2. En el navegador, tocá los <strong>3 puntos (⋮)</strong> → <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.</p>
             </div>
 
             <div className="bg-slate-900/90 p-3 rounded-xl border border-slate-800 space-y-1.5 text-xs text-slate-300">
