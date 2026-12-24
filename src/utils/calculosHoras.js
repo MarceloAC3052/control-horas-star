@@ -218,3 +218,9 @@ export function buscarSuperposicionTurno(turnoCandidato, turnosExistentes, exclu
     }) || null
   );
 }
+
+export function filtrarTurnosConObjetivosValidos(listaTurnos, listaObjetivos) {
+  if (!Array.isArray(listaTurnos) || !Array.isArray(listaObjetivos)) return [];
+  const idsValidos = new Set(listaObjetivos.map((o) => String(o.id)));
+  return listaTurnos.filter((t) => t && t.objetivoId && idsValidos.has(String(t.objetivoId)));
+}

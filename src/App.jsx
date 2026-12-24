@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, Calendar, MapPin, DollarSign, Plus, Sun, Moon,
   Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight,
-  Upload, Pencil, User, List, CalendarDays, Smartphone, Share
+  Upload, Pencil, User, List, CalendarDays, Smartphone, Share, AlertTriangle
 } from 'lucide-react';
 import {
   obtenerFechaLocalISO,
@@ -11,7 +11,8 @@ import {
   desglosarTurno,
   calcularResumenPeriodo,
   obtenerDiasParaCierre,
-  buscarSuperposicionTurno
+  buscarSuperposicionTurno,
+  filtrarTurnosConObjetivosValidos
 } from './utils/calculosHoras';
 import { generarPlanillaDocxBlob } from './utils/generarPlanillaDocx';
 import {
@@ -87,15 +88,21 @@ export default function App() {
     leerLocalStorage('star_perfil', PERFIL_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
   );
 
-  const [turnos, setTurnos] = useState(() =>
-    leerLocalStorage('star_turnos', [], Array.isArray)
-  );
-
   const [objetivos, setObjetivos] = useState(() =>
     normalizarObjetivosConColor(
       leerLocalStorage('star_objetivos', OBJETIVOS_INICIALES, Array.isArray)
     )
   );
+
+  // Limpia turnos huérfanos cuyo objetivo ya no existe al iniciar
+  const [turnos, setTurnos] = useState(() =>
+    filtrarTurnosConObjetivosValidos(
+      leerLocalStorage('star_turnos', [], Array.isArray),
+      objetivos
+    )
+  );
+
+  const [objetivoAEliminar, setObjetivoAEliminar] = useState(null);
 
   const [tarifa, setTarifa] = useState(() =>
     leerLocalStorage('star_tarifa', TARIFA_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
@@ -379,19 +386,37 @@ export default function App() {
     });
   };
 
-  const eliminarObjetivo = (id) => {
-    if (confirm('¿Eliminar este objetivo?')) {
-      const restantes = objetivos.filter((o) => o.id !== id);
-      setObjetivos(restantes);
-      if (editandoObjId === id) cancelarEdicionObjetivo();
-      if (nuevoTurno.objetivoId === id) {
-        setNuevoTurno((prev) => ({
-          ...prev,
-          objetivoId: restantes[0]?.id || '',
-          gpsCapturado: restantes[0]?.coords || ''
-        }));
-      }
+  const solicitarEliminarObjetivo = (obj) => {
+    const cantidadTurnos = turnos.filter((t) => String(t.objetivoId) === String(obj.id)).length;
+    setObjetivoAEliminar({
+      id: obj.id,
+      nombre: obj.nombre,
+      color: obj.color || COLOR_OBJETIVO_DEFECTO,
+      cantidadTurnos
+    });
+  };
+
+  const confirmarEliminacionObjetivo = () => {
+    if (!objetivoAEliminar) return;
+    const { id } = objetivoAEliminar;
+    const restantes = objetivos.filter((o) => String(o.id) !== String(id));
+    setObjetivos(restantes);
+    setTurnos((prev) => prev.filter((t) => String(t.objetivoId) !== String(id)));
+
+    if (String(objetivoPlanillaId) === String(id)) {
+      setObjetivoPlanillaId('todos');
     }
+    if (String(editandoObjId) === String(id)) {
+      cancelarEdicionObjetivo();
+    }
+    if (String(nuevoTurno.objetivoId) === String(id)) {
+      setNuevoTurno((prev) => ({
+        ...prev,
+        objetivoId: restantes[0]?.id || '',
+        gpsCapturado: restantes[0]?.coords || ''
+      }));
+    }
+    setObjetivoAEliminar(null);
   };
 
   const descargarPlanillaDOCX = async () => {
@@ -443,9 +468,24 @@ export default function App() {
         if (parsed.perfil && typeof parsed.perfil === 'object' && !Array.isArray(parsed.perfil)) {
           setPerfil(parsed.perfil);
         }
-        if (Array.isArray(parsed.turnos)) setTurnos(parsed.turnos);
+        const objetivosRestaurados = Array.isArray(parsed.objetivos)
+          ? normalizarObjetivosConColor(parsed.objetivos)
+          : objetivos;
+
         if (Array.isArray(parsed.objetivos)) {
-          setObjetivos(normalizarObjetivosConColor(parsed.objetivos));
+          setObjetivos(objetivosRestaurados);
+        }
+        if (Array.isArray(parsed.turnos)) {
+          const turnosLimpios = filtrarTurnosConObjetivosValidos(parsed.turnos, objetivosRestaurados);
+          setTurnos(turnosLimpios);
+        } else if (Array.isArray(parsed.objetivos)) {
+          setTurnos((prev) => filtrarTurnosConObjetivosValidos(prev, objetivosRestaurados));
+        }
+        if (
+          objetivoPlanillaId !== 'todos' &&
+          !objetivosRestaurados.some((o) => String(o.id) === String(objetivoPlanillaId))
+        ) {
+          setObjetivoPlanillaId('todos');
         }
         if (parsed.tarifa && typeof parsed.tarifa === 'object' && !Array.isArray(parsed.tarifa)) {
           setTarifa(parsed.tarifa);
@@ -851,7 +891,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => eliminarObjetivo(o.id)}
+                      onClick={() => solicitarEliminarObjetivo(o)}
                       className="text-slate-400 hover:text-red-400 p-1.5"
                       title="Eliminar objetivo"
                     >
@@ -1138,6 +1178,62 @@ export default function App() {
               {editandoTurnoId ? 'Guardar Cambios' : 'Guardar Jornada'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMACIÓN PARA ELIMINAR OBJETIVO EN CASCADA */}
+      {objetivoAEliminar && (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-4 print:hidden">
+          <div className="bg-[#131E32] w-full max-w-md rounded-2xl p-5 border border-red-500/40 space-y-4 text-left">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-bold text-base text-slate-100">¿Eliminar objetivo?</h3>
+                <p className="text-xs text-slate-300 mt-0.5 flex items-center gap-1.5 truncate">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 inline-block"
+                    style={{ backgroundColor: objetivoAEliminar.color }}
+                  />
+                  <strong className="truncate">{objetivoAEliminar.nombre}</strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-red-950/40 border border-red-500/30 rounded-xl p-3 space-y-1.5 text-xs text-red-200">
+              {objetivoAEliminar.cantidadTurnos > 0 ? (
+                <p className="font-semibold text-red-300">
+                  Este objetivo tiene {objetivoAEliminar.cantidadTurnos}{' '}
+                  {objetivoAEliminar.cantidadTurnos === 1 ? 'turno asociado' : 'turnos asociados'}.
+                </p>
+              ) : (
+                <p className="font-semibold text-slate-300">
+                  Este objetivo no tiene turnos asociados actualmente.
+                </p>
+              )}
+              <p className="leading-relaxed">
+                Si borrás este objetivo, se borrarán también todos los turnos anotados en ese lugar. Esta acción no se puede deshacer.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setObjetivoAEliminar(null)}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl text-xs transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarEliminacionObjetivo}
+                className="bg-red-500 hover:bg-red-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition"
+              >
+                Sí, eliminar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
