@@ -14,6 +14,12 @@ import {
   buscarSuperposicionTurno
 } from './utils/calculosHoras';
 import { generarPlanillaDocxBlob } from './utils/generarPlanillaDocx';
+import {
+  PALETA_COLORES_OBJETIVO,
+  COLOR_OBJETIVO_DEFECTO,
+  normalizarObjetivosConColor,
+  obtenerSiguienteColorObjetivo
+} from './utils/coloresObjetivos';
 import SelectorMapa from './components/SelectorMapa';
 import CalendarioPeriodo from './components/CalendarioPeriodo';
 import ModalPerfil from './components/ModalPerfil';
@@ -40,12 +46,12 @@ function guardarLocalStorage(clave, valor) {
 }
 
 const TARIFA_INICIAL = {
-  valorHoraBasica: 2200
+  valorHoraBasica: 4000
 };
 
 const OBJETIVOS_INICIALES = [
-  { id: '1', nombre: 'Depósito Norte', direccion: 'Av. Paraguay 1450, Salta', coords: '-24.8123, -65.4211' },
-  { id: '2', nombre: 'Edificio Central', direccion: 'Belgrano 650, Salta', coords: '-24.7891, -65.4105' }
+  { id: '1', nombre: 'Depósito Norte', direccion: 'Av. Paraguay 1450, Salta', coords: '-24.8123, -65.4211', color: '#38bdf8' },
+  { id: '2', nombre: 'Edificio Central', direccion: 'Belgrano 650, Salta', coords: '-24.7891, -65.4105', color: '#a78bfa' }
 ];
 
 const PERFIL_INICIAL = {
@@ -86,7 +92,9 @@ export default function App() {
   );
 
   const [objetivos, setObjetivos] = useState(() =>
-    leerLocalStorage('star_objetivos', OBJETIVOS_INICIALES, Array.isArray)
+    normalizarObjetivosConColor(
+      leerLocalStorage('star_objetivos', OBJETIVOS_INICIALES, Array.isArray)
+    )
   );
 
   const [tarifa, setTarifa] = useState(() =>
@@ -292,17 +300,33 @@ export default function App() {
     }
   };
 
-  const [formObj, setFormObj] = useState({ nombre: '', direccion: '', coords: '' });
+  const [formObj, setFormObj] = useState(() => ({
+    nombre: '',
+    direccion: '',
+    coords: '',
+    color: obtenerSiguienteColorObjetivo(objetivos)
+  }));
   const [editandoObjId, setEditandoObjId] = useState(null);
 
   const guardarObjetivo = (e) => {
     e.preventDefault();
     if (!formObj.nombre.trim()) return;
 
+    const colorFinal = formObj.color || COLOR_OBJETIVO_DEFECTO;
+
     if (editandoObjId) {
-      setObjetivos((prev) =>
-        prev.map((o) => (o.id === editandoObjId ? { ...o, ...formObj, nombre: formObj.nombre.trim() } : o))
-      );
+      setObjetivos((prev) => {
+        const actualizados = prev.map((o) =>
+          o.id === editandoObjId ? { ...o, ...formObj, color: colorFinal, nombre: formObj.nombre.trim() } : o
+        );
+        setFormObj({
+          nombre: '',
+          direccion: '',
+          coords: '',
+          color: obtenerSiguienteColorObjetivo(actualizados)
+        });
+        return actualizados;
+      });
       setTurnos((prev) =>
         prev.map((t) =>
           t.objetivoId === editandoObjId
@@ -311,9 +335,19 @@ export default function App() {
         )
       );
       setEditandoObjId(null);
+      return;
     } else {
-      const nuevo = { id: Date.now().toString(), ...formObj, nombre: formObj.nombre.trim() };
-      setObjetivos((prev) => [...prev, nuevo]);
+      const nuevo = { id: Date.now().toString(), ...formObj, color: colorFinal, nombre: formObj.nombre.trim() };
+      setObjetivos((prev) => {
+        const actualizados = [...prev, nuevo];
+        setFormObj({
+          nombre: '',
+          direccion: '',
+          coords: '',
+          color: obtenerSiguienteColorObjetivo(actualizados)
+        });
+        return actualizados;
+      });
       if (!nuevoTurno.objetivoId) {
         setNuevoTurno((prev) => ({
           ...prev,
@@ -322,18 +356,27 @@ export default function App() {
         }));
       }
     }
-    setFormObj({ nombre: '', direccion: '', coords: '' });
   };
 
   const iniciarEdicionObjetivo = (obj) => {
     setEditandoObjId(obj.id);
-    setFormObj({ nombre: obj.nombre, direccion: obj.direccion || '', coords: obj.coords || '' });
+    setFormObj({
+      nombre: obj.nombre,
+      direccion: obj.direccion || '',
+      coords: obj.coords || '',
+      color: obj.color || COLOR_OBJETIVO_DEFECTO
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const cancelarEdicionObjetivo = () => {
     setEditandoObjId(null);
-    setFormObj({ nombre: '', direccion: '', coords: '' });
+    setFormObj({
+      nombre: '',
+      direccion: '',
+      coords: '',
+      color: obtenerSiguienteColorObjetivo(objetivos)
+    });
   };
 
   const eliminarObjetivo = (id) => {
@@ -401,7 +444,9 @@ export default function App() {
           setPerfil(parsed.perfil);
         }
         if (Array.isArray(parsed.turnos)) setTurnos(parsed.turnos);
-        if (Array.isArray(parsed.objetivos)) setObjetivos(parsed.objetivos);
+        if (Array.isArray(parsed.objetivos)) {
+          setObjetivos(normalizarObjetivosConColor(parsed.objetivos));
+        }
         if (parsed.tarifa && typeof parsed.tarifa === 'object' && !Array.isArray(parsed.tarifa)) {
           setTarifa(parsed.tarifa);
         }
@@ -576,22 +621,31 @@ export default function App() {
                   Todavía no cargaste jornadas en este período.
                 </p>
               ) : (
-                turnosPeriodo.slice(0, 4).map((t) => (
-                  <div key={t.id} className="bg-[#131E32] p-3 rounded-xl border border-slate-800 flex justify-between items-center text-left">
-                    <div>
-                      <p className="text-xs text-slate-400">{t.fecha} · {t.objetivoNombre}</p>
-                      <p className="text-sm font-semibold">
-                        {t.horaIngreso} a {t.horaEgreso}
-                        {t.esFrancoOFeriado && (
-                          <span className="ml-2 text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded">
-                            100% Franco/Fer
-                          </span>
-                        )}
-                      </p>
+                turnosPeriodo.slice(0, 4).map((t) => {
+                  const colorObj = objetivos.find((o) => String(o.id) === String(t.objetivoId))?.color || COLOR_OBJETIVO_DEFECTO;
+                  return (
+                    <div key={t.id} className="bg-[#131E32] p-3 rounded-xl border border-slate-800 flex justify-between items-center text-left gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-400 flex items-center gap-1.5 truncate">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: colorObj }}
+                          />
+                          <span className="truncate">{t.fecha} · {t.objetivoNombre}</span>
+                        </p>
+                        <p className="text-sm font-semibold">
+                          {t.horaIngreso} a {t.horaEgreso}
+                          {t.esFrancoOFeriado && (
+                            <span className="ml-2 text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded">
+                              Franco / Feriado
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <span className="text-sm font-bold text-sky-400 shrink-0">{t.totalHoras} hs</span>
                     </div>
-                    <span className="text-sm font-bold text-sky-400">{t.totalHoras} hs</span>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </>
@@ -650,6 +704,7 @@ export default function App() {
                 <CalendarioPeriodo
                   periodo={periodoSeleccionado}
                   turnos={turnosPlanilla}
+                  objetivos={objetivos}
                   hoyStr={hoyStr}
                   onEditarTurno={iniciarEdicionTurno}
                   onEliminarTurno={eliminarTurno}
@@ -660,15 +715,19 @@ export default function App() {
                   No hay registros para este objetivo en el período.
                 </p>
               ) : (
-                turnosPlanilla.map((t) => (
-                  <TarjetaTurno
-                    key={t.id}
-                    turno={t}
-                    mostrarFecha={true}
-                    onEditar={iniciarEdicionTurno}
-                    onEliminar={eliminarTurno}
-                  />
-                ))
+                turnosPlanilla.map((t) => {
+                  const colorObj = objetivos.find((o) => String(o.id) === String(t.objetivoId))?.color;
+                  return (
+                    <TarjetaTurno
+                      key={t.id}
+                      turno={t}
+                      colorObjetivo={colorObj}
+                      mostrarFecha={true}
+                      onEditar={iniciarEdicionTurno}
+                      onEliminar={eliminarTurno}
+                    />
+                  );
+                })
               )}
             </div>
           </div>
@@ -725,6 +784,37 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              <div className="bg-slate-900 p-2.5 rounded-lg border border-slate-700 space-y-2 text-left">
+                <div className="flex justify-between items-center">
+                  <span className="text-xs text-slate-400">Color en calendario</span>
+                  <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                    <span>Personalizado</span>
+                    <input
+                      type="color"
+                      value={formObj.color || COLOR_OBJETIVO_DEFECTO}
+                      onChange={(e) => setFormObj({ ...formObj, color: e.target.value })}
+                      className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {PALETA_COLORES_OBJETIVO.map((c) => {
+                    const activo = (formObj.color || '').toLowerCase() === c.hex.toLowerCase();
+                    return (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        onClick={() => setFormObj({ ...formObj, color: c.hex })}
+                        title={c.nombre}
+                        className={`w-7 h-7 rounded-full border-2 transition ${
+                          activo ? 'border-white scale-110 ring-2 ring-sky-400/70' : 'border-slate-700 opacity-85 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
               <button type="submit" className="w-full bg-sky-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">
                 {editandoObjId ? 'Guardar Cambios del Objetivo' : '+ Guardar Objetivo'}
               </button>
@@ -738,10 +828,17 @@ export default function App() {
                     editandoObjId === o.id ? 'border-amber-400/60' : 'border-slate-800'
                   }`}
                 >
-                  <div className="text-left min-w-0">
-                    <h3 className="font-semibold text-sm truncate">{o.nombre}</h3>
-                    <p className="text-xs text-slate-400 truncate">{o.direccion}</p>
-                    {o.coords && <p className="text-[11px] text-emerald-400 mt-0.5">GPS fijo: {o.coords}</p>}
+                  <div className="text-left min-w-0 flex items-start gap-2.5">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full shrink-0 mt-1 border border-white/20"
+                      style={{ backgroundColor: o.color || COLOR_OBJETIVO_DEFECTO }}
+                      title="Color asignado al objetivo"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-sm truncate">{o.nombre}</h3>
+                      <p className="text-xs text-slate-400 truncate">{o.direccion}</p>
+                      {o.coords && <p className="text-[11px] text-emerald-400 mt-0.5">GPS fijo: {o.coords}</p>}
+                    </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -788,15 +885,11 @@ export default function App() {
               {resumen.tieneExtras ? (
                 <>
                   <div className="border-t border-slate-800 pt-2 flex justify-between">
-                    <span className="text-slate-400">Extras al 50% ({resumen.horasExtras50} hs)</span>
-                    <span className="text-amber-400 font-semibold">
-                      $ {resumen.desglosePlata.montoExtras50.toLocaleString('es-AR')}
+                    <span className="text-slate-400">
+                      Horas Extras ({resumen.totalHorasExtras} hs × $ {resumen.desglosePlata.valorHora.toLocaleString('es-AR')})
                     </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Franco/Feriado 100% ({resumen.horasExtras100} hs)</span>
                     <span className="text-amber-400 font-semibold">
-                      $ {resumen.desglosePlata.montoExtras100.toLocaleString('es-AR')}
+                      $ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}
                     </span>
                   </div>
                   <div className="flex justify-between border-t border-slate-800 pt-2 font-bold text-base text-emerald-400">
@@ -806,7 +899,7 @@ export default function App() {
                 </>
               ) : (
                 <div className="border-t border-slate-800 pt-2.5 text-xs text-slate-400 text-left">
-                  Aún no tenés horas extras acumuladas en este período. El monto a cobrar aparecerá cuando superes las {periodoSeleccionado.metaHoras} hs básicas o cargues un franco/feriado al 100%.
+                  Aún no tenés horas extras acumuladas en este período. El monto a cobrar aparecerá cuando superes las {periodoSeleccionado.metaHoras} hs básicas o cargues un franco o feriado trabajado.
                 </div>
               )}
             </div>
@@ -814,7 +907,7 @@ export default function App() {
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
               <h3 className="text-sm font-bold text-sky-400">Valor de la Hora (Editable)</h3>
               <p className="text-xs text-slate-400">
-                Actualizá el valor base de la hora cuando haya aumento de convenio para calcular tus extras.
+                Actualizá el valor de la hora para calcular el total de tus horas extras en forma directa.
               </p>
 
               <div>
@@ -830,21 +923,6 @@ export default function App() {
                   }}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-sm font-bold text-sky-300"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 bg-slate-900/90 p-3 rounded-xl border border-slate-800 text-center">
-                <div>
-                  <p className="text-[11px] text-slate-400">Hora Extra 50%</p>
-                  <p className="text-sm font-bold text-amber-400">
-                    $ {Math.round((Number(tarifa.valorHoraBasica) || 0) * 1.5).toLocaleString('es-AR')}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-slate-400">Hora Franco/Feriado 100%</p>
-                  <p className="text-sm font-bold text-emerald-400">
-                    $ {Math.round((Number(tarifa.valorHoraBasica) || 0) * 2).toLocaleString('es-AR')}
-                  </p>
-                </div>
               </div>
             </div>
 
@@ -1041,7 +1119,7 @@ export default function App() {
                 onChange={(e) => setNuevoTurno({ ...nuevoTurno, esFrancoOFeriado: e.target.checked })}
                 className="rounded"
               />
-              Es Franco trabajado o Feriado Nacional (paga al 100%)
+              Es Franco trabajado o Feriado Nacional
             </label>
 
             <input

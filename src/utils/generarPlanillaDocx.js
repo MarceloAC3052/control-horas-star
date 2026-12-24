@@ -218,7 +218,7 @@ function agruparTurnosPorFila(periodo, turnos) {
 
     actual.diurnas += t.horasDiurnas;
     actual.nocturnas += t.horasNocturnas;
-    if (t.esFrancoOFeriado) actual.observaciones.push('Franco/Fer 100%');
+    if (t.esFrancoOFeriado) actual.observaciones.push('Franco / Feriado');
     if (t.observaciones) actual.observaciones.push(t.observaciones);
 
     mapaFilas.set(rowIndex, actual);

@@ -3,6 +3,7 @@ import { Trash2, Pencil, Sun, Moon, MapPin } from 'lucide-react';
 
 export default function TarjetaTurno({
   turno,
+  colorObjetivo,
   mostrarFecha = false,
   onEditar,
   onEliminar
@@ -15,10 +16,16 @@ export default function TarjetaTurno({
             <span className="text-xs font-bold text-sky-400 block mb-0.5">{turno.fecha}</span>
           )}
           <div className="flex items-center gap-2 flex-wrap">
+            {colorObjetivo && (
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20"
+                style={{ backgroundColor: colorObjetivo }}
+              />
+            )}
             <h4 className="text-sm font-bold text-slate-100 truncate">{turno.objetivoNombre}</h4>
             {turno.esFrancoOFeriado && (
               <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-semibold">
-                100% Franco/Fer
+                Franco / Feriado
               </span>
             )}
           </div>

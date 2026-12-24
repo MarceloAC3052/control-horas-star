@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, Calendar as CalendarIcon } from 'lucide-react';
 import { generarDiasDelPeriodo, obtenerFechaLocalISO } from '../utils/calculosHoras';
+import { COLOR_OBJETIVO_DEFECTO } from '../utils/coloresObjetivos';
 import TarjetaTurno from './TarjetaTurno';
 
 const DIAS_SEMANA = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
@@ -9,6 +10,7 @@ const NOMBRES_MES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago
 export default function CalendarioPeriodo({
   periodo,
   turnos,
+  objetivos = [],
   hoyStr: hoyStrProp,
   onEditarTurno,
   onEliminarTurno,
@@ -17,6 +19,14 @@ export default function CalendarioPeriodo({
   const diasCiclo = useMemo(() => generarDiasDelPeriodo(periodo), [periodo]);
   const [hoyLocal] = useState(() => obtenerFechaLocalISO());
   const hoyStr = hoyStrProp || hoyLocal;
+
+  const mapaColoresObjetivo = useMemo(() => {
+    const mapa = new Map();
+    objetivos.forEach((o) => {
+      mapa.set(String(o.id), o.color || COLOR_OBJETIVO_DEFECTO);
+    });
+    return mapa;
+  }, [objetivos]);
 
   const [fechaSeleccionada, setFechaSeleccionada] = useState(() => {
     if (diasCiclo.some((d) => d.fecha === hoyStr)) return hoyStr;
@@ -68,19 +78,38 @@ export default function CalendarioPeriodo({
             const esHoy = item.fecha === hoyStr;
             const seleccionado = item.fecha === fechaActiva;
 
-            let estiloBase = 'bg-slate-900/70 text-slate-300 border-slate-800';
-            if (trabajado && tieneFranco) {
-              estiloBase = 'bg-amber-500/20 text-amber-200 border-amber-500/50 font-bold';
-            } else if (trabajado) {
-              estiloBase = 'bg-sky-500/20 text-sky-200 border-sky-500/50 font-bold';
+            const coloresDia = [];
+            turnosDia.forEach((t) => {
+              const colorObj = mapaColoresObjetivo.get(String(t.objetivoId)) || COLOR_OBJETIVO_DEFECTO;
+              if (!coloresDia.includes(colorObj)) {
+                coloresDia.push(colorObj);
+              }
+            });
+
+            let estiloDinamico;
+            if (trabajado && coloresDia.length === 1) {
+              estiloDinamico = {
+                backgroundColor: `${coloresDia[0]}26`,
+                borderColor: `${coloresDia[0]}8c`
+              };
+            } else if (trabajado && coloresDia.length > 1) {
+              estiloDinamico = {
+                background: `linear-gradient(135deg, ${coloresDia[0]}33 50%, ${coloresDia[1]}33 50%)`,
+                borderColor: `${coloresDia[0]}8c`
+              };
             }
+
+            const claseBase = trabajado
+              ? 'text-slate-100 font-bold'
+              : 'bg-slate-900/70 text-slate-300 border-slate-800';
 
             return (
               <button
                 key={item.fecha}
                 type="button"
                 onClick={() => setFechaSeleccionada(item.fecha)}
-                className={`h-11 rounded-xl border flex flex-col items-center justify-center relative transition ${estiloBase} ${
+                style={estiloDinamico}
+                className={`h-11 rounded-xl border flex flex-col items-center justify-center relative transition ${claseBase} ${
                   seleccionado ? 'ring-2 ring-sky-400 scale-[1.03]' : ''
                 }`}
               >
@@ -94,32 +123,39 @@ export default function CalendarioPeriodo({
                   )}
                 </span>
 
-                {/* Indicador inferior de turno o día actual */}
-                <div className="flex items-center gap-0.5 mt-1 h-1.5">
-                  {trabajado && (
+                {/* Indicadores inferiores: colores por objetivo + Franco/Feriado + Hoy */}
+                <div className="flex items-center justify-center gap-0.5 mt-1 h-1.5 max-w-full px-0.5">
+                  {coloresDia.map((colorHex) => (
                     <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        tieneFranco ? 'bg-amber-400' : 'bg-sky-400'
-                      }`}
+                      key={colorHex}
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: colorHex }}
                     />
-                  )}
-                  {esHoy && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
+                  ))}
+                  {tieneFranco && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
+                  {esHoy && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
                 </div>
               </button>
             );
           })}
         </div>
 
-        {/* LEYENDA RÁPIDA */}
-        <div className="flex justify-center gap-4 pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-400">
+        {/* LEYENDA DINÁMICA POR OBJETIVO + FRANCO/FERIADO + HOY */}
+        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400">
+          {objetivos.map((o) => (
+            <span key={o.id} className="flex items-center gap-1 max-w-[140px]">
+              <span
+                className="w-2 h-2 rounded-full shrink-0 inline-block"
+                style={{ backgroundColor: o.color || COLOR_OBJETIVO_DEFECTO }}
+              />
+              <span className="truncate">{o.nombre}</span>
+            </span>
+          ))}
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> Trabajado
+            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" /> Franco / Feriado
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> Franco / Feriado
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> Hoy
+            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" /> Hoy
           </span>
         </div>
       </div>
@@ -154,6 +190,7 @@ export default function CalendarioPeriodo({
               <TarjetaTurno
                 key={t.id}
                 turno={t}
+                colorObjetivo={mapaColoresObjetivo.get(String(t.objetivoId)) || COLOR_OBJETIVO_DEFECTO}
                 onEditar={onEditarTurno}
                 onEliminar={onEliminarTurno}
               />

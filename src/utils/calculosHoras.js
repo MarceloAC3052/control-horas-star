@@ -165,14 +165,12 @@ export function calcularResumenPeriodo(turnosDelPeriodo, metaHoras, tarifa) {
   const horasComunes = Math.max(0, totalTrabajadas - horasFrancoFeriado);
   const horasBasicas = Math.min(horasComunes, metaHoras);
   const horasFaltantes = Math.max(0, Number((metaHoras - horasComunes).toFixed(2)));
-  const horasExtras50 = Math.max(0, Number((horasComunes - metaHoras).toFixed(2)));
-  const horasExtras100 = Number(horasFrancoFeriado.toFixed(2));
-  const totalHorasExtras = Number((horasExtras50 + horasExtras100).toFixed(2));
+  const horasExtrasComunes = Math.max(0, Number((horasComunes - metaHoras).toFixed(2)));
+  const horasFranco = Number(horasFrancoFeriado.toFixed(2));
+  const totalHorasExtras = Number((horasExtrasComunes + horasFranco).toFixed(2));
 
   const valorHora = Number(tarifa?.valorHoraBasica) || 0;
-  const montoExtras50 = Math.round(horasExtras50 * (valorHora * 1.5));
-  const montoExtras100 = Math.round(horasExtras100 * (valorHora * 2));
-  const totalExtrasACobrar = montoExtras50 + montoExtras100;
+  const totalExtrasACobrar = Math.round(totalHorasExtras * valorHora);
 
   return {
     totalDiurnas: Number(totalDiurnas.toFixed(2)),
@@ -180,14 +178,12 @@ export function calcularResumenPeriodo(turnosDelPeriodo, metaHoras, tarifa) {
     totalTrabajadas,
     horasBasicas,
     horasFaltantes,
-    horasExtras50,
-    horasExtras100,
+    horasExtrasComunes,
+    horasFrancoFeriado: horasFranco,
     totalHorasExtras,
     tieneExtras: totalHorasExtras > 0,
     desglosePlata: {
       valorHora,
-      montoExtras50,
-      montoExtras100,
       totalExtrasACobrar
     }
   };
