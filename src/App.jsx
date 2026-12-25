@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, Calendar, MapPin, DollarSign, Plus, Sun, Moon,
   Clock, Navigation, Trash2, Download, ChevronLeft, ChevronRight,
-  Upload, Pencil, User, List, CalendarDays, Smartphone, Share, AlertTriangle
+  Upload, Pencil, User, List, CalendarDays, Smartphone, Share, AlertTriangle, Type, LayoutGrid
 } from 'lucide-react';
 import {
   obtenerFechaLocalISO,
@@ -49,6 +49,12 @@ function guardarLocalStorage(clave, valor) {
 const TARIFA_INICIAL = {
   valorHoraBasica: 4000
 };
+
+const TAMANOS_FUENTE = [
+  { id: 'normal', etiqueta: 'Normal', porcentaje: 100, abreviado: 'A-' },
+  { id: 'grande', etiqueta: 'Grande', porcentaje: 115, abreviado: 'A' },
+  { id: 'muy_grande', etiqueta: 'Muy grande', porcentaje: 130, abreviado: 'A+' }
+];
 
 const OBJETIVOS_INICIALES = [
   { id: '1', nombre: 'Depósito Norte', direccion: 'Av. Paraguay 1450, Salta', coords: '-24.8123, -65.4211', color: '#38bdf8' },
@@ -108,10 +114,33 @@ export default function App() {
     leerLocalStorage('star_tarifa', TARIFA_INICIAL, (v) => v && typeof v === 'object' && !Array.isArray(v))
   );
 
+  const [tamanoFuente, setTamanoFuente] = useState(() =>
+    leerLocalStorage(
+      'star_tamano_fuente',
+      'normal',
+      (v) => typeof v === 'string' && TAMANOS_FUENTE.some((t) => t.id === v)
+    )
+  );
+
+  const [vistaApp, setVistaApp] = useState(() =>
+    leerLocalStorage(
+      'star_vista_app',
+      'completa',
+      (v) => v === 'sencilla' || v === 'completa'
+    )
+  );
+  const esModoSencillo = vistaApp === 'sencilla';
+
   useEffect(() => guardarLocalStorage('star_perfil', perfil), [perfil]);
   useEffect(() => guardarLocalStorage('star_turnos', turnos), [turnos]);
   useEffect(() => guardarLocalStorage('star_objetivos', objetivos), [objetivos]);
   useEffect(() => guardarLocalStorage('star_tarifa', tarifa), [tarifa]);
+  useEffect(() => guardarLocalStorage('star_vista_app', vistaApp), [vistaApp]);
+  useEffect(() => {
+    guardarLocalStorage('star_tamano_fuente', tamanoFuente);
+    const opcion = TAMANOS_FUENTE.find((t) => t.id === tamanoFuente) || TAMANOS_FUENTE[0];
+    document.documentElement.style.fontSize = `${opcion.porcentaje}%`;
+  }, [tamanoFuente]);
 
   useEffect(() => {
     const syncPrompt = () => setEventoInstalacion(window.__deferredPrompt);
@@ -445,7 +474,7 @@ export default function App() {
   };
 
   const exportarBackup = () => {
-    const data = JSON.stringify({ perfil, turnos, objetivos, tarifa }, null, 2);
+    const data = JSON.stringify({ perfil, turnos, objetivos, tarifa, tamanoFuente, vistaApp }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -490,6 +519,12 @@ export default function App() {
         if (parsed.tarifa && typeof parsed.tarifa === 'object' && !Array.isArray(parsed.tarifa)) {
           setTarifa(parsed.tarifa);
         }
+        if (typeof parsed.tamanoFuente === 'string' && TAMANOS_FUENTE.some((t) => t.id === parsed.tamanoFuente)) {
+          setTamanoFuente(parsed.tamanoFuente);
+        }
+        if (parsed.vistaApp === 'sencilla' || parsed.vistaApp === 'completa') {
+          setVistaApp(parsed.vistaApp);
+        }
         alert('Copia restaurada correctamente.');
       } catch {
         alert('El archivo seleccionado no es válido.');
@@ -504,13 +539,13 @@ export default function App() {
   const nombreCompleto = `${perfil.nombre || ''} ${perfil.apellido || ''}`.trim();
 
   return (
-    <div className="min-h-screen bg-[#0B1320] text-slate-100 pb-24 font-sans max-w-md mx-auto border-x border-slate-800 print:max-w-none print:border-0 print:pb-0 print:bg-white print:text-black">
+    <div className="min-h-screen w-full bg-[#0B1320] text-slate-100 pb-28 font-sans max-w-md mx-auto border-x border-slate-800 overflow-x-hidden print:max-w-none print:border-0 print:pb-0 print:bg-white print:text-black">
       {/* HEADER CON FOTO MINI + NOMBRE Y SELECTOR DE PERÍODO */}
-      <header className="p-4 pt-6 flex justify-between items-center border-b border-slate-800/80 gap-2 print:hidden">
+      <header className="px-3.5 pt-5 pb-3.5 flex flex-wrap justify-between items-center border-b border-slate-800/80 gap-2 print:hidden">
         <button
           type="button"
           onClick={() => setModalPerfilAbierto(true)}
-          className="flex items-center gap-2.5 text-left group min-w-0"
+          className="flex items-center gap-2.5 text-left group min-w-0 flex-1"
           title="Ver y editar mi perfil"
         >
           <div className="w-10 h-10 rounded-full bg-slate-800 border border-sky-400/50 overflow-hidden flex items-center justify-center shrink-0">
@@ -520,28 +555,28 @@ export default function App() {
               <User className="w-5 h-5 text-sky-400" />
             )}
           </div>
-          <div className="truncate">
+          <div className="min-w-0">
             <h1 className="text-lg font-bold tracking-tight truncate group-hover:text-sky-300 transition">
               Hola, {perfil.nombre || 'Vigilador'}
             </h1>
-            <p className="text-xs text-slate-400">Vigilancia · STAR</p>
+            <p className="text-xs text-slate-300">Vigilancia · STAR</p>
           </div>
         </button>
 
-        <div className="flex items-center gap-1 bg-sky-500/15 border border-sky-500/30 rounded-full px-1.5 py-1 shrink-0">
+        <div className="flex items-center gap-1 bg-sky-500/15 border border-sky-500/30 rounded-full px-1.5 py-1 shrink-0 max-w-full">
           <button
             onClick={() => setPeriodoSeleccionado((p) => moverPeriodo(p, -1))}
-            className="p-1 text-sky-400 hover:bg-sky-500/20 rounded-full"
+            className="p-1 text-sky-300 hover:bg-sky-500/20 rounded-full"
             title="Período anterior"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-xs text-sky-300 font-semibold px-1 whitespace-nowrap">
+          <span className="text-xs text-sky-200 font-semibold px-1 whitespace-nowrap">
             {periodoSeleccionado.etiqueta}
           </span>
           <button
             onClick={() => setPeriodoSeleccionado((p) => moverPeriodo(p, 1))}
-            className="p-1 text-sky-400 hover:bg-sky-500/20 rounded-full"
+            className="p-1 text-sky-300 hover:bg-sky-500/20 rounded-full"
             title="Período siguiente"
           >
             <ChevronRight className="w-4 h-4" />
@@ -593,39 +628,41 @@ export default function App() {
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">
+                <div className="flex flex-wrap justify-between gap-1 text-xs">
+                  <span className="text-slate-300">
                     {resumen.horasFaltantes > 0
                       ? `Faltan ${resumen.horasFaltantes} hs para completar el básico`
                       : '¡Básico mensual completado!'}
                   </span>
                   {resumen.tieneExtras && (
-                    <span className="text-amber-400 font-semibold">
+                    <span className="text-amber-300 font-semibold">
                       +{resumen.totalHorasExtras} hs extras
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400">{infoCierre.texto}</p>
+                <p className="text-xs text-slate-300">{infoCierre.texto}</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="bg-[#131E32] p-3 rounded-xl border border-slate-800 text-center">
-                <Sun className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-                <p className="text-[11px] text-slate-400">Diurnas</p>
-                <p className="text-base font-bold text-sky-400">{resumen.totalDiurnas} hs</p>
+            {!esModoSencillo && (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 text-center min-w-0">
+                  <Sun className="w-4 h-4 text-amber-400 mx-auto mb-1" />
+                  <p className="text-xs text-slate-300 truncate">Diurnas</p>
+                  <p className="text-base font-bold text-sky-300">{resumen.totalDiurnas} hs</p>
+                </div>
+                <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 text-center min-w-0">
+                  <Moon className="w-4 h-4 text-indigo-300 mx-auto mb-1" />
+                  <p className="text-xs text-slate-300 truncate">Nocturnas</p>
+                  <p className="text-base font-bold text-indigo-300">{resumen.totalNocturnas} hs</p>
+                </div>
+                <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 text-center min-w-0">
+                  <Clock className="w-4 h-4 text-amber-400 mx-auto mb-1" />
+                  <p className="text-xs text-slate-300 truncate">Extras</p>
+                  <p className="text-base font-bold text-amber-300">{resumen.totalHorasExtras} hs</p>
+                </div>
               </div>
-              <div className="bg-[#131E32] p-3 rounded-xl border border-slate-800 text-center">
-                <Moon className="w-4 h-4 text-indigo-400 mx-auto mb-1" />
-                <p className="text-[11px] text-slate-400">Nocturnas</p>
-                <p className="text-base font-bold text-indigo-400">{resumen.totalNocturnas} hs</p>
-              </div>
-              <div className="bg-[#131E32] p-3 rounded-xl border border-slate-800 text-center">
-                <Clock className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-                <p className="text-[11px] text-slate-400">Extras</p>
-                <p className="text-base font-bold text-amber-400">{resumen.totalHorasExtras} hs</p>
-              </div>
-            </div>
+            )}
 
             {resumen.tieneExtras && (
               <div className="bg-emerald-950/60 border border-emerald-700/40 p-4 rounded-2xl flex justify-between items-center text-left">
@@ -657,8 +694,10 @@ export default function App() {
               </div>
 
               {turnosPeriodo.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
-                  Todavía no cargaste jornadas en este período.
+                <p className="text-xs text-slate-300 bg-[#131E32] p-4 rounded-xl text-center">
+                  {esModoSencillo
+                    ? 'Todavía no cargaste turnos este mes.'
+                    : 'Todavía no cargaste jornadas en este período.'}
                 </p>
               ) : (
                 turnosPeriodo.slice(0, 4).map((t) => {
@@ -695,37 +734,39 @@ export default function App() {
           <div className="space-y-3">
             <div className="flex justify-between items-center gap-2">
               <h2 className="text-base font-bold text-left truncate">
-                Planilla {periodoSeleccionado.etiqueta}
+                {esModoSencillo ? `Calendario ${periodoSeleccionado.etiqueta}` : `Planilla ${periodoSeleccionado.etiqueta}`}
               </h2>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setVistaRegistro((v) => (v === 'calendario' ? 'lista' : 'calendario'))}
-                  className="text-xs bg-slate-800 p-2 rounded-lg text-slate-300 hover:text-sky-400"
-                  title={vistaRegistro === 'calendario' ? 'Ver como lista' : 'Ver como calendario'}
-                >
-                  {vistaRegistro === 'calendario' ? (
-                    <List className="w-4 h-4" />
-                  ) : (
-                    <CalendarDays className="w-4 h-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={generandoDOCX}
-                  onClick={descargarPlanillaDOCX}
-                  className="text-xs bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-sky-300 font-medium disabled:opacity-50"
-                  title="Descargar planilla original completa y firmada (.docx)"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  {generandoDOCX ? 'Armando...' : 'Descargar'}
-                </button>
-              </div>
+              {!esModoSencillo && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setVistaRegistro((v) => (v === 'calendario' ? 'lista' : 'calendario'))}
+                    className="text-xs bg-slate-800 p-2 rounded-lg text-slate-300 hover:text-sky-400"
+                    title={vistaRegistro === 'calendario' ? 'Ver como lista' : 'Ver como calendario'}
+                  >
+                    {vistaRegistro === 'calendario' ? (
+                      <List className="w-4 h-4" />
+                    ) : (
+                      <CalendarDays className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generandoDOCX}
+                    onClick={descargarPlanillaDOCX}
+                    className="text-xs bg-sky-500/20 border border-sky-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-sky-300 font-medium disabled:opacity-50"
+                    title="Descargar planilla original completa y firmada (.docx)"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {generandoDOCX ? 'Armando...' : 'Descargar'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {objetivosEnPeriodo.length > 1 && (
+            {!esModoSencillo && objetivosEnPeriodo.length > 1 && (
               <div className="bg-[#131E32] p-2.5 rounded-xl border border-slate-800 flex items-center justify-between gap-2 print:hidden">
-                <label className="text-xs text-slate-400 shrink-0">Objetivo de planilla:</label>
+                <label className="text-xs text-slate-300 shrink-0">Objetivo de planilla:</label>
                 <select
                   value={objetivoPlanillaId}
                   onChange={(e) => setObjetivoPlanillaId(e.target.value)}
@@ -740,18 +781,19 @@ export default function App() {
             )}
 
             <div className="print:hidden space-y-3">
-              {vistaRegistro === 'calendario' ? (
+              {esModoSencillo || vistaRegistro === 'calendario' ? (
                 <CalendarioPeriodo
                   periodo={periodoSeleccionado}
-                  turnos={turnosPlanilla}
+                  turnos={esModoSencillo ? turnosPeriodo : turnosPlanilla}
                   objetivos={objetivos}
                   hoyStr={hoyStr}
+                  modoSencillo={esModoSencillo}
                   onEditarTurno={iniciarEdicionTurno}
                   onEliminarTurno={eliminarTurno}
                   onCargarEnFecha={(fecha) => abrirModalCargaEnFecha(fecha)}
                 />
               ) : turnosPlanilla.length === 0 ? (
-                <p className="text-xs text-slate-500 bg-[#131E32] p-4 rounded-xl text-center">
+                <p className="text-xs text-slate-300 bg-[#131E32] p-4 rounded-xl text-center">
                   No hay registros para este objetivo en el período.
                 </p>
               ) : (
@@ -909,49 +951,55 @@ export default function App() {
             <h2 className="text-lg font-bold text-left">Horas Extras y Valor Hora</h2>
 
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Meta del período</span>
-                <span className="font-semibold">{periodoSeleccionado.metaHoras} hs</span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-300">Meta del período</span>
+                <span className="font-semibold text-slate-100 shrink-0">{periodoSeleccionado.metaHoras} hs</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Horas Básicas cumplidas</span>
-                <span>{resumen.horasBasicas} hs</span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-300">Horas Básicas cumplidas</span>
+                <span className="text-slate-100 shrink-0">{resumen.horasBasicas} hs</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Horas Diurnas / Nocturnas</span>
-                <span className="text-slate-300">{resumen.totalDiurnas}h / {resumen.totalNocturnas}h</span>
-              </div>
+              {!esModoSencillo && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-300">Horas Diurnas / Nocturnas</span>
+                  <span className="text-slate-100 shrink-0">{resumen.totalDiurnas}h / {resumen.totalNocturnas}h</span>
+                </div>
+              )}
 
               {resumen.tieneExtras ? (
                 <>
-                  <div className="border-t border-slate-800 pt-2 flex justify-between">
-                    <span className="text-slate-400">
+                  <div className="border-t border-slate-800 pt-2 flex justify-between gap-2">
+                    <span className="text-slate-300">
                       Horas Extras ({resumen.totalHorasExtras} hs × $ {resumen.desglosePlata.valorHora.toLocaleString('es-AR')})
                     </span>
-                    <span className="text-amber-400 font-semibold">
+                    <span className="text-amber-300 font-semibold shrink-0">
                       $ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}
                     </span>
                   </div>
-                  <div className="flex justify-between border-t border-slate-800 pt-2 font-bold text-base text-emerald-400">
+                  <div className="flex justify-between gap-2 border-t border-slate-800 pt-2 font-bold text-base text-emerald-400">
                     <span>Total Extras a Cobrar</span>
-                    <span>$ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}</span>
+                    <span className="shrink-0">$ {resumen.desglosePlata.totalExtrasACobrar.toLocaleString('es-AR')}</span>
                   </div>
                 </>
               ) : (
-                <div className="border-t border-slate-800 pt-2.5 text-xs text-slate-400 text-left">
-                  Aún no tenés horas extras acumuladas en este período. El monto a cobrar aparecerá cuando superes las {periodoSeleccionado.metaHoras} hs básicas o cargues un franco o feriado trabajado.
+                <div className="border-t border-slate-800 pt-2.5 text-xs text-slate-300 text-left">
+                  {esModoSencillo
+                    ? 'Todavía no tenés horas extras en este mes.'
+                    : `Aún no tenés horas extras acumuladas en este período. El monto a cobrar aparecerá cuando superes las ${periodoSeleccionado.metaHoras} hs básicas o cargues un franco o feriado trabajado.`}
                 </div>
               )}
             </div>
 
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
               <h3 className="text-sm font-bold text-sky-400">Valor de la Hora (Editable)</h3>
-              <p className="text-xs text-slate-400">
-                Actualizá el valor de la hora para calcular el total de tus horas extras en forma directa.
+              <p className="text-xs text-slate-300">
+                {esModoSencillo
+                  ? 'Poné cuánto te pagan por hora para calcular tus extras.'
+                  : 'Actualizá el valor de la hora para calcular el total de tus horas extras en forma directa.'}
               </p>
 
               <div>
-                <label className="text-xs text-slate-400 block mb-1">Precio Hora Base ($)</label>
+                <label className="text-xs text-slate-300 block mb-1">Precio Hora Base ($)</label>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -966,18 +1014,94 @@ export default function App() {
               </div>
             </div>
 
+            {/* VISTA DE LA APP (MODO SENCILLO / MODO COMPLETO) */}
+            <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
+              <div className="flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-sky-400 shrink-0" />
+                <h3 className="text-sm font-bold text-sky-400">Vista de la app</h3>
+              </div>
+              <p className="text-xs text-slate-300">
+                {esModoSencillo
+                  ? 'Estás viendo solo lo básico para el día a día.'
+                  : 'Elegí si querés una vista sencilla diaria o ver todas las opciones.'}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'sencilla', titulo: 'Sencilla', detalle: 'Solo lo diario y fácil' },
+                  { id: 'completa', titulo: 'Completa', detalle: 'Planilla Word y más' }
+                ].map((op) => {
+                  const activo = vistaApp === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setVistaApp(op.id)}
+                      aria-pressed={activo}
+                      className={`py-2.5 px-3 rounded-xl border text-center transition flex flex-col items-center gap-0.5 min-w-0 ${
+                        activo
+                          ? 'bg-sky-500/25 border-sky-400 text-sky-100 font-bold ring-1 ring-sky-400/50'
+                          : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="text-sm font-bold leading-tight">{op.titulo}</span>
+                      <span className="text-[0.7rem] text-slate-300 leading-tight">{op.detalle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* TAMAÑO DE TEXTO (ACCESIBILIDAD) */}
+            <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-3 text-left">
+              <div className="flex items-center gap-2">
+                <Type className="w-4 h-4 text-sky-400 shrink-0" />
+                <h3 className="text-sm font-bold text-sky-400">Tamaño de texto</h3>
+              </div>
+              <p className="text-xs text-slate-300">
+                {esModoSencillo
+                  ? 'Agrandá las letras para leer más fácil.'
+                  : 'Elegí el tamaño de letra más cómodo para leer en turnos nocturnos.'}
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {TAMANOS_FUENTE.map((op) => {
+                  const activo = tamanoFuente === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setTamanoFuente(op.id)}
+                      aria-pressed={activo}
+                      className={`py-2.5 px-2 rounded-xl border text-center transition flex flex-col items-center gap-0.5 min-w-0 ${
+                        activo
+                          ? 'bg-sky-500/25 border-sky-400 text-sky-100 font-bold ring-1 ring-sky-400/50'
+                          : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="text-sm font-extrabold leading-tight">{op.abreviado}</span>
+                      <span className="text-xs leading-tight truncate max-w-full">{op.etiqueta}</span>
+                      <span className="text-[0.65rem] text-slate-300">{op.porcentaje}%</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="bg-[#131E32] p-4 rounded-2xl border border-slate-800 space-y-2.5 text-left">
-              <h3 className="text-sm font-bold text-slate-300">Copia de Seguridad</h3>
-              <p className="text-xs text-slate-400">Guardá tus turnos, perfil y objetivos en un archivo para no perderlos.</p>
+              <h3 className="text-sm font-bold text-slate-200">Copia de Seguridad</h3>
+              <p className="text-xs text-slate-300">
+                {esModoSencillo
+                  ? 'Guardá una copia en tu celular o recuperá tus turnos si cambiás de teléfono.'
+                  : 'Guardá una copia en tu celular para no perder tus turnos, puestos y perfil, o recuperalos desde un archivo guardado.'}
+              </p>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={exportarBackup}
-                  className="bg-slate-800 hover:bg-slate-700 text-sky-400 text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5"
+                  className="bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5"
                 >
-                  <Download className="w-3.5 h-3.5" /> Exportar JSON
+                  <Download className="w-3.5 h-3.5 shrink-0" /> Guardar mis datos
                 </button>
-                <label className="bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" /> Restaurar
+                <label className="bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 shrink-0" /> Recuperar datos
                   <input type="file" accept=".json" onChange={importarBackup} className="hidden" />
                 </label>
               </div>
@@ -989,7 +1113,7 @@ export default function App() {
       {/* MODAL CARGAR / EDITAR JORNADA */}
       {modalCarga && (
         <div className="fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center p-3 print:hidden">
-          <form onSubmit={guardarTurno} className="bg-[#131E32] w-full max-w-md rounded-2xl p-4 border border-slate-700 space-y-3 text-left">
+          <form onSubmit={guardarTurno} className="bg-[#131E32] w-full max-w-md rounded-2xl p-4 border border-slate-700 space-y-3 text-left max-h-[92vh] overflow-y-auto">
             <div className="flex justify-between items-center">
               <h2 className="font-bold text-base">{editandoTurnoId ? 'Editar Jornada' : 'Cargar Jornada'}</h2>
               <button
@@ -1093,32 +1217,32 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-xs text-slate-400">Fecha</label>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2">
+                <label className="text-xs text-slate-300">Fecha</label>
                 <input
                   type="date"
                   value={nuevoTurno.fecha}
                   onChange={(e) => setNuevoTurno({ ...nuevoTurno, fecha: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1 text-slate-100"
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-400">Ingreso</label>
+                <label className="text-xs text-slate-300">Ingreso</label>
                 <input
                   type="time"
                   value={nuevoTurno.horaIngreso}
                   onChange={(e) => setNuevoTurno({ ...nuevoTurno, horaIngreso: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1 text-slate-100"
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-400">Egreso</label>
+                <label className="text-xs text-slate-300">Egreso</label>
                 <input
                   type="time"
                   value={nuevoTurno.horaEgreso}
                   onChange={(e) => setNuevoTurno({ ...nuevoTurno, horaEgreso: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs mt-1 text-slate-100"
                 />
               </div>
             </div>
@@ -1319,7 +1443,7 @@ export default function App() {
       )}
 
       {/* BARRA DE NAVEGACIÓN INFERIOR */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-[#0F172A] border-t border-slate-800 flex justify-around py-2.5 print:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 w-full max-w-md mx-auto bg-[#0F172A] border-t border-slate-800 grid grid-cols-4 px-1 py-2 print:hidden">
         {[
           { id: 'inicio', label: 'Inicio', icon: Home },
           { id: 'registro', label: 'Registro', icon: Calendar },
@@ -1329,12 +1453,12 @@ export default function App() {
           <button
             key={id}
             onClick={() => setPestana(id)}
-            className={`flex flex-col items-center gap-1 text-xs ${
-              pestana === id ? 'text-sky-400 font-semibold' : 'text-slate-400'
+            className={`flex flex-col items-center justify-center gap-1 px-1 text-xs min-w-0 ${
+              pestana === id ? 'text-sky-300 font-semibold' : 'text-slate-300'
             }`}
           >
-            <Icon className="w-5 h-5" />
-            <span>{label}</span>
+            <Icon className="w-5 h-5 shrink-0" />
+            <span className="truncate max-w-full leading-tight">{label}</span>
           </button>
         ))}
       </nav>

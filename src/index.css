@@ -1,13 +1,17 @@
 :root {
   color-scheme: dark;
+  font-size: 100%;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+html,
 body {
   margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: #0b1320;
   color: #f1f5f9;
 }
@@ -16,6 +20,10 @@ body {
   @page {
     size: A4 landscape;
     margin: 5mm;
+  }
+
+  html {
+    font-size: 100% !important;
   }
 
   body {

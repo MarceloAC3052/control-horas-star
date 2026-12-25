@@ -12,6 +12,7 @@ export default function CalendarioPeriodo({
   turnos,
   objetivos = [],
   hoyStr: hoyStrProp,
+  modoSencillo = false,
   onEditarTurno,
   onEliminarTurno,
   onCargarEnFecha
@@ -59,16 +60,16 @@ export default function CalendarioPeriodo({
   return (
     <div className="space-y-3">
       {/* GRILLA DEL CALENDARIO (26 AL 25) */}
-      <div className="bg-[#131E32] p-3.5 rounded-2xl border border-slate-800 space-y-2.5">
-        <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400 pb-1 border-b border-slate-800/80">
+      <div className="bg-[#131E32] p-2.5 sm:p-3.5 rounded-2xl border border-slate-800 space-y-2.5">
+        <div className="grid grid-cols-7 text-center text-xs font-semibold text-slate-200 pb-1 border-b border-slate-800/80">
           {DIAS_SEMANA.map((d) => (
-            <span key={d}>{d}</span>
+            <span key={d} className="truncate">{d}</span>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {Array.from({ length: offsetInicial }).map((_, idx) => (
-            <div key={`empty-${idx}`} className="h-11" />
+            <div key={`empty-${idx}`} className="min-h-[2.75rem]" />
           ))}
 
           {diasCiclo.map((item) => {
@@ -100,8 +101,8 @@ export default function CalendarioPeriodo({
             }
 
             const claseBase = trabajado
-              ? 'text-slate-100 font-bold'
-              : 'bg-slate-900/70 text-slate-300 border-slate-800';
+              ? 'text-white font-bold'
+              : 'bg-slate-900/90 text-slate-100 border-slate-700/80 font-medium';
 
             return (
               <button
@@ -109,14 +110,15 @@ export default function CalendarioPeriodo({
                 type="button"
                 onClick={() => setFechaSeleccionada(item.fecha)}
                 style={estiloDinamico}
-                className={`h-11 rounded-xl border flex flex-col items-center justify-center relative transition ${claseBase} ${
+                className={`min-h-[2.75rem] py-1 px-0.5 min-w-0 rounded-xl border flex flex-col items-center justify-center relative transition ${claseBase} ${
                   seleccionado ? 'ring-2 ring-sky-400 scale-[1.03]' : ''
                 }`}
               >
                 <span className="text-xs leading-none">
                   {item.dia === 26 || item.dia === 1 ? (
-                    <span className="text-[10px] font-bold">
-                      {item.dia} <span className="text-[8px] opacity-75">{NOMBRES_MES_CORTO[item.mes - 1]}</span>
+                    <span className="flex flex-col items-center leading-none">
+                      <span className="text-[0.7rem] font-bold">{item.dia}</span>
+                      <span className="text-[0.55rem] text-slate-200">{NOMBRES_MES_CORTO[item.mes - 1]}</span>
                     </span>
                   ) : (
                     item.dia
@@ -124,7 +126,7 @@ export default function CalendarioPeriodo({
                 </span>
 
                 {/* Indicadores inferiores: colores por objetivo + Franco/Feriado + Hoy */}
-                <div className="flex items-center justify-center gap-0.5 mt-1 h-1.5 max-w-full px-0.5">
+                <div className="flex flex-wrap items-center justify-center gap-0.5 mt-1 min-h-[0.375rem] max-w-full px-0.5">
                   {coloresDia.map((colorHex) => (
                     <span
                       key={colorHex}
@@ -141,9 +143,9 @@ export default function CalendarioPeriodo({
         </div>
 
         {/* LEYENDA DINÁMICA POR OBJETIVO + FRANCO/FERIADO + HOY */}
-        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400">
+        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 pt-2 border-t border-slate-800/80 text-[0.7rem] text-slate-200">
           {objetivos.map((o) => (
-            <span key={o.id} className="flex items-center gap-1 max-w-[140px]">
+            <span key={o.id} className="flex items-center gap-1 max-w-[9.5rem]">
               <span
                 className="w-2 h-2 rounded-full shrink-0 inline-block"
                 style={{ backgroundColor: o.color || COLOR_OBJETIVO_DEFECTO }}
@@ -182,7 +184,9 @@ export default function CalendarioPeriodo({
 
         {turnosDelDiaSeleccionado.length === 0 ? (
           <div className="py-4 text-center space-y-2">
-            <p className="text-xs text-slate-400">Día libre / Franco sin turnos cargados.</p>
+            <p className="text-xs text-slate-300">
+              {modoSencillo ? 'Sin turnos cargados este día.' : 'Día libre / Franco sin turnos cargados.'}
+            </p>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -191,6 +195,7 @@ export default function CalendarioPeriodo({
                 key={t.id}
                 turno={t}
                 colorObjetivo={mapaColoresObjetivo.get(String(t.objetivoId)) || COLOR_OBJETIVO_DEFECTO}
+                modoSencillo={modoSencillo}
                 onEditar={onEditarTurno}
                 onEliminar={onEliminarTurno}
               />

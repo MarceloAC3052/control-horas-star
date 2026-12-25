@@ -5,6 +5,7 @@ export default function TarjetaTurno({
   turno,
   colorObjetivo,
   mostrarFecha = false,
+  modoSencillo = false,
   onEditar,
   onEliminar
 }) {
@@ -39,7 +40,7 @@ export default function TarjetaTurno({
             <button
               type="button"
               onClick={() => onEditar(turno)}
-              className="text-slate-400 hover:text-sky-400 p-1"
+              className="text-slate-300 hover:text-sky-400 p-1"
               title="Editar jornada"
             >
               <Pencil className="w-4 h-4" />
@@ -48,7 +49,7 @@ export default function TarjetaTurno({
           <button
             type="button"
             onClick={() => onEliminar(turno.id)}
-            className="text-slate-500 hover:text-red-400 p-1"
+            className="text-slate-300 hover:text-red-400 p-1"
             title="Eliminar jornada"
           >
             <Trash2 className="w-4 h-4" />
@@ -56,22 +57,24 @@ export default function TarjetaTurno({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 pt-1.5 border-t border-slate-800/80">
-        <span className="flex items-center gap-1">
-          <Sun className="w-3.5 h-3.5 text-amber-400" /> Diurnas: <strong>{turno.horasDiurnas}h</strong>
-        </span>
-        <span className="flex items-center gap-1">
-          <Moon className="w-3.5 h-3.5 text-indigo-400" /> Nocturnas: <strong>{turno.horasNocturnas}h</strong>
-        </span>
-        {turno.gpsCapturado && (
-          <span className="flex items-center gap-1 text-emerald-400">
-            <MapPin className="w-3.5 h-3.5" /> {turno.gpsCapturado}
+      {!modoSencillo && (
+        <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 pt-1.5 border-t border-slate-800/80">
+          <span className="flex items-center gap-1">
+            <Sun className="w-3.5 h-3.5 text-amber-400" /> Diurnas: <strong>{turno.horasDiurnas}h</strong>
           </span>
-        )}
-      </div>
+          <span className="flex items-center gap-1">
+            <Moon className="w-3.5 h-3.5 text-indigo-400" /> Nocturnas: <strong>{turno.horasNocturnas}h</strong>
+          </span>
+          {turno.gpsCapturado && (
+            <span className="flex items-center gap-1 text-emerald-400">
+              <MapPin className="w-3.5 h-3.5" /> {turno.gpsCapturado}
+            </span>
+          )}
+        </div>
+      )}
 
       {turno.observaciones && (
-        <p className="text-xs text-slate-400 italic bg-slate-950/50 p-2 rounded-lg">
+        <p className="text-xs text-slate-200 italic bg-slate-950/60 p-2 rounded-lg">
           "{turno.observaciones}"
         </p>
       )}
